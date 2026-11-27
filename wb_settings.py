@@ -1096,6 +1096,144 @@ def set_credits_refresh_hours(accounts_dir, value):
     return hours
 
 
+# ------------------------------------------------------ expiry rotation
+# 临期账号轮换（Expiry rotation）：按出口独立开关，每个周期从「积分最早到期」
+# 的账号里挑 N 个参与派发，硬优先于其他账号。配置与「临期积分优先」的软加权
+# 是两套东西：软加权永远只是加权，这里是明确的轮换名单（选中账号优先，全部
+# 不可用时才按 fallback 回退）。
+EXPIRY_ROTATION_KEY = "expiry_rotation"
+EXPIRY_ROTATION_REALMS = ("intl", "cn")
+EXPIRY_ROTATION_INTERVAL_MIN = 1
+EXPIRY_ROTATION_INTERVAL_MAX = 7 * 24 * 60
+EXPIRY_ROTATION_ACCOUNTS_MIN = 1
+EXPIRY_ROTATION_ACCOUNTS_MAX = 50
+EXPIRY_ROTATION_WINDOW_MIN = 0
+EXPIRY_ROTATION_WINDOW_MAX = 365
+
+EXPIRY_ROTATION_DEFAULTS = {
+    "intl": {"enabled": False, "interval_minutes": 60, "accounts": 1,
+             "window_days": 7},
+    "cn": {"enabled": False, "interval_minutes": 60, "accounts": 1,
+           "window_days": 7},
+    # 选中账号全部不可用（冷却 / 达日限额 / 凭证失效）时，是否允许其他账号顶上。
+    # 默认允许：一个只选了两三个号的轮换不该让整个出口空转。
+    "fallback": True,
+    # 手动停用的账号是否也参与轮换。开启后，被选中的账号会被临时启用（并发派发），
+    # 轮换移出或功能关闭时恢复原来的启用状态。
+    "include_disabled": True,
+    # 决定下一批之前先把过旧的积分快照刷新一下，否则排序可能基于几天前的数据。
+    "refresh_credits": True,
+}
+
+
+def _coerce_bool(value, default):
+    return value if isinstance(value, bool) else default
+
+
+def _coerce_rotation_int(value, default, low, high):
+    """A bounded integer for the rotation config.
+
+    Junk (including bools and non-numeric strings) falls back to `default`;
+    a real number is clamped into range, the same "a hand-edited file must not
+    wedge the feature" rule the other guards follow.
+    """
+    if isinstance(value, bool):
+        return default
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return default
+    return max(low, min(high, number))
+
+
+def _normalize_rotation_entry(raw, default):
+    entry = raw if isinstance(raw, dict) else {}
+    return {
+        "enabled": _coerce_bool(entry.get("enabled"), default["enabled"]),
+        "interval_minutes": _coerce_rotation_int(
+            entry.get("interval_minutes"), default["interval_minutes"],
+            EXPIRY_ROTATION_INTERVAL_MIN, EXPIRY_ROTATION_INTERVAL_MAX),
+        "accounts": _coerce_rotation_int(
+            entry.get("accounts"), default["accounts"],
+            EXPIRY_ROTATION_ACCOUNTS_MIN, EXPIRY_ROTATION_ACCOUNTS_MAX),
+        "window_days": _coerce_rotation_int(
+            entry.get("window_days"), default["window_days"],
+            EXPIRY_ROTATION_WINDOW_MIN, EXPIRY_ROTATION_WINDOW_MAX),
+    }
+
+
+def _normalize_expiry_rotation(raw):
+    data = raw if isinstance(raw, dict) else {}
+    out = {}
+    for realm in EXPIRY_ROTATION_REALMS:
+        out[realm] = _normalize_rotation_entry(
+            data.get(realm), EXPIRY_ROTATION_DEFAULTS[realm])
+    for key in ("fallback", "include_disabled", "refresh_credits"):
+        out[key] = _coerce_bool(data.get(key), EXPIRY_ROTATION_DEFAULTS[key])
+    return out
+
+
+def expiry_rotation_config(accounts_dir):
+    """The normalized rotation config, defaults filled in."""
+    return _normalize_expiry_rotation(load(accounts_dir).get(EXPIRY_ROTATION_KEY))
+
+
+def default_expiry_rotation_config():
+    """A normalized copy of the shipped defaults (panel fallback view)."""
+    return _normalize_expiry_rotation(None)
+
+
+def _validate_rotation_entry(realm, patch):
+    if not isinstance(patch, dict):
+        raise ValueError("expiry_rotation.%s must be an object" % realm)
+    if "enabled" in patch and not isinstance(patch["enabled"], bool):
+        raise ValueError("expiry_rotation.%s.enabled must be true or false" % realm)
+    for key, low, high in (
+        ("interval_minutes", EXPIRY_ROTATION_INTERVAL_MIN,
+         EXPIRY_ROTATION_INTERVAL_MAX),
+        ("accounts", EXPIRY_ROTATION_ACCOUNTS_MIN, EXPIRY_ROTATION_ACCOUNTS_MAX),
+        ("window_days", EXPIRY_ROTATION_WINDOW_MIN, EXPIRY_ROTATION_WINDOW_MAX),
+    ):
+        if key not in patch:
+            continue
+        value = patch[key]
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError("expiry_rotation.%s.%s must be a whole number"
+                             % (realm, key))
+        if value < low or value > high:
+            raise ValueError("expiry_rotation.%s.%s must be between %d and %d"
+                             % (realm, key, low, high))
+
+
+def set_expiry_rotation(accounts_dir, patch):
+    """Persist a partial rotation config and return the normalized result.
+
+    Raises ValueError for anything that is not the shape the panel sends, so
+    the API can answer with a readable 400 instead of silently storing junk.
+    Unknown sibling keys are ignored on purpose: the stored value is always
+    the normalized five-key shape.
+    """
+    if not isinstance(patch, dict):
+        raise ValueError("expiry_rotation must be an object")
+    current = expiry_rotation_config(accounts_dir)
+    merged = dict(current)
+    for realm in EXPIRY_ROTATION_REALMS:
+        if realm in patch:
+            _validate_rotation_entry(realm, patch[realm])
+            merged[realm] = dict(current[realm], **patch[realm])
+    for key in ("fallback", "include_disabled", "refresh_credits"):
+        if key in patch:
+            if not isinstance(patch[key], bool):
+                raise ValueError("expiry_rotation.%s must be true or false" % key)
+            merged[key] = patch[key]
+    merged = _normalize_expiry_rotation(merged)
+    with _lock:
+        data = load(accounts_dir)
+        data[EXPIRY_ROTATION_KEY] = merged
+        save(accounts_dir, data)
+    return merged
+
+
 def keep_backups(accounts_dir):
     """How many update backups to retain, 0-3.
 

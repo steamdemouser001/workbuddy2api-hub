@@ -2839,7 +2839,34 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     '每日活跃对话成功完成': 'Daily activity chat completed',
     '国际版不适用国内成长任务中心': 'The Global version has no China growth-task center',
     '猫猫今日已完成旅行，明日 00:00 刷新': 'The cat already finished its trip today; resets at 00:00 tomorrow',
-    '猫猫正在旅行途中，请稍后再来查看！': 'The cat is still travelling; check again later!'
+    '猫猫正在旅行途中，请稍后再来查看！': 'The cat is still travelling; check again later!',
+    '临期账号轮换': 'Expiring-account rotation',
+    '每个出口按自己的周期，从积分最早到期的账号里挑出本轮账号，只让它们优先接单。被选中的账号如果手动停用会临时打开；移出名单或关闭功能后恢复原开关。签到福利开关不受影响；关闭功能时派发与原来完全一致。': 'Each exit picks a batch of accounts with the soonest-expiring credits on its own interval, and only those accounts are served first. A selected account that was manually disabled is enabled temporarily and restored when it leaves the batch or the feature is turned off. The task-rewards switch is never touched; with the feature off, dispatch behaves exactly as before.',
+    '立即轮换': 'Rotate now',
+    '保存轮换设置': 'Save rotation settings',
+    '出口': 'Exit',
+    '启用': 'Enabled',
+    '切换周期（分钟）': 'Switch interval (minutes)',
+    '每轮启用账号数': 'Accounts per round',
+    '临期窗口（天）': 'Expiry window (days)',
+    '🌐 国际版': '🌐 Global',
+    '🇨🇳 国内版': '🇨🇳 China',
+    '未启用': 'Off',
+    '选中账号都不可用时回退（额外保持 1 个备用临期账号启用）': 'Fall back when every selected account is unavailable (keeps one standby expiring account enabled)',
+    '包含手动停用的账号': 'Include manually disabled accounts',
+    '切换前刷新过旧的积分数据': 'Refresh stale credit data before switching',
+    '窗口填 0 表示不限天数，只按最早到期排序；没有临期账号时名单自动清空，派发回到完整账号池。': 'A window of 0 means no day limit; accounts are ordered by soonest expiry only. When no account has expiring credits the batch is cleared and dispatch returns to the full pool.',
+    '轮换设置已保存': 'Rotation settings saved',
+    '已立即轮换': 'Rotation ran now',
+    '轮换失败: ': 'Rotation failed: ',
+    '无临期账号': 'No expiring accounts',
+    '本轮': 'This round',
+    '备用': 'Standby',
+    '下次': 'Next',
+    ' 天': ' days',
+    '轮换中': 'Rotating',
+    '国际': 'Global',
+    '国内': 'China'
   };
   var HANT_PHRASES = {
     "API 等价花费": "API 等價花費",
@@ -3426,7 +3453,21 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     "；变体继承当前已关闭": "；變體繼承目前已關閉",
     "未活跃打卡一键打卡": "未活躍打卡一鍵打卡",
     "今日未打卡账号": "今日未打卡帳號",
-    "国际版账号今天都已打卡": "國際版帳號今天都已打卡"
+    "国际版账号今天都已打卡": "國際版帳號今天都已打卡",
+    "临期账号轮换": "臨期帳號輪換",
+    "保存轮换设置": "儲存輪換設定",
+    "立即轮换": "立即輪換",
+    "切换周期（分钟）": "切換週期（分鐘）",
+    "每轮启用账号数": "每輪啟用帳號數",
+    "临期窗口（天）": "臨期視窗（天）",
+    "包含手动停用的账号": "包含手動停用的帳號",
+    "轮换设置已保存": "輪換設定已儲存",
+    "已立即轮换": "已立即輪換",
+    "轮换失败: ": "輪換失敗: ",
+    "无临期账号": "無臨期帳號",
+    "轮换中": "輪換中",
+    "备用": "備用",
+    "下次": "下次"
   };
   var HANT_TERMS = {"下拉菜单":"下拉選單","任务":"任務","会话":"會話","余额":"餘額","保存":"儲存","信息":"資訊","内存":"記憶體","凭证":"憑證","删除":"刪除","刷新":"重新整理","加载":"載入","启用":"啟用","响应":"回應","在线":"線上","复制":"複製","失败":"失敗","导入":"匯入","导出":"匯出","当前":"目前","按钮":"按鈕","搜索":"搜尋","支持":"支援","数据":"資料","文件":"檔案","日志":"日誌","权限":"權限","添加":"新增","用户":"使用者","登录":"登入","禁用":"停用","积分":"積分","端口":"埠","筛选":"篩選","粘贴":"貼上","统计":"統計","缓存":"快取","编辑":"編輯","网关":"閘道","网络":"網路","视频":"影片","计划":"計畫","设置":"設定","请求":"請求","账号":"帳號","账户":"帳戶","质量":"品質","软件":"軟體","输入框":"輸入框","运行":"執行","链接":"連結","错误":"錯誤","队列":"佇列","页面":"頁面","默认":"預設"};
   Object.keys(HANT_TERMS).forEach(function(k){ HANT_PHRASES[k] = HANT_TERMS[k]; });
@@ -4941,6 +4982,84 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </table>
       </div>
     </section>
+
+
+      <section>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">临期账号轮换 <em id="setExpiryRotationState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              每个出口按自己的周期，从积分最早到期的账号里挑出本轮账号，只让它们优先接单。被选中的账号如果手动停用会临时打开；移出名单或关闭功能后恢复原开关。签到福利开关不受影响；关闭功能时派发与原来完全一致。
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button class="sec" onclick="runExpiryRotation('', this)">立即轮换</button>
+            <button class="primary" onclick="saveExpiryRotation(this)">保存轮换设置</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto">
+          <table class="grid" style="width:100%;min-width:720px">
+            <thead>
+              <tr>
+                <th style="width:34%">出口</th>
+                <th>启用</th>
+                <th>切换周期（分钟）</th>
+                <th>每轮启用账号数</th>
+                <th>临期窗口（天）</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  <div style="font-weight:600;color:var(--fg)">🌐 国际版</div>
+                  <div id="expiryRotIntlState" style="font-size:11px;color:var(--dim);margin-top:3px">未启用</div>
+                </td>
+                <td>
+                  <label class="switch">
+                    <input id="expiryRotIntlEnabled" type="checkbox">
+                    <span class="switch-track"></span>
+                  </label>
+                </td>
+                <td><input id="expiryRotIntlInterval" class="limit-input" type="number" min="1" max="10080" step="1" value="60"></td>
+                <td><input id="expiryRotIntlAccounts" class="limit-input" type="number" min="1" max="50" step="1" value="1"></td>
+                <td><input id="expiryRotIntlWindow" class="limit-input" type="number" min="0" max="365" step="1" value="7"></td>
+              </tr>
+              <tr>
+                <td>
+                  <div style="font-weight:600;color:var(--fg)">🇨🇳 国内版</div>
+                  <div id="expiryRotCnState" style="font-size:11px;color:var(--dim);margin-top:3px">未启用</div>
+                </td>
+                <td>
+                  <label class="switch">
+                    <input id="expiryRotCnEnabled" type="checkbox">
+                    <span class="switch-track"></span>
+                  </label>
+                </td>
+                <td><input id="expiryRotCnInterval" class="limit-input" type="number" min="1" max="10080" step="1" value="60"></td>
+                <td><input id="expiryRotCnAccounts" class="limit-input" type="number" min="1" max="50" step="1" value="1"></td>
+                <td><input id="expiryRotCnWindow" class="limit-input" type="number" min="0" max="365" step="1" value="7"></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:12px;font-size:12px;color:var(--dim)">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+            <input id="expiryRotFallback" type="checkbox" checked>
+            <span>选中账号都不可用时回退（额外保持 1 个备用临期账号启用）</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+            <input id="expiryRotIncludeDisabled" type="checkbox" checked>
+            <span>包含手动停用的账号</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+            <input id="expiryRotRefresh" type="checkbox" checked>
+            <span>切换前刷新过旧的积分数据</span>
+          </label>
+        </div>
+        <div style="font-size:11.5px;color:var(--dim);margin-top:8px">
+          窗口填 0 表示不限天数，只按最早到期排序；没有临期账号时名单自动清空，派发回到完整账号池。
+        </div>
+      </section>
 
 
       <section>
@@ -8659,6 +8778,14 @@ function accountRow(a){
     // 两个独立开关并排：LLM 流控制 API 派单，签到福利控制签到 / 成长任务。
     // 旧版「启用/停用」会同时改两件事，现已拆开，互不影响。
     +     '<span class="badge mini ' + (a.enabled ? 'ok' : 'off') + '" style="cursor:pointer;margin-left:6px" title="LLM 流开关：控制 API / 对话请求是否派发到该账号；与签到福利互不影响，点一下切换" onclick="toggleAccount(&quot;' + uidAttr + '&quot;,' + (!a.enabled) + ')">LLM 流 ' + (a.enabled ? '开' : '关') + '</span>'
+    // 临期账号轮换本轮选中：这一行会被硬优先派发，即使它的手动 LLM 开关
+    // 原本是关闭的（轮换会临时打开，移出名单后恢复）。
+    +     (a.expiryRotation
+          ? '<span class="badge mini warn" style="margin-left:6px" title="临期账号轮换本轮选中：优先派发到该账号'
+            + (a.expiryRotationDays !== null && a.expiryRotationDays !== undefined
+               ? '；最早到期的积分包约 ' + Number(a.expiryRotationDays).toFixed(1) + ' 天后作废' : '')
+            + '">轮换中</span>'
+          : '')
     // API Key 账号没有个人成长体系，签到/任务开关对它没有意义：上游一律拒绝，
     // 画出来只会让人以为点了能开。
     +     (a.apiKey ? ''
@@ -11644,6 +11771,7 @@ async function loadSettings(showToast){
     }
 
     applyLimits(data);
+    applyExpiryRotation(data);
     applyUiLanguageSelect(data.ui_language || 'zh');
 
     // 账号区折叠：服务端没存过、存坏了，或后端根本没这个字段，都按展开算。
@@ -12173,6 +12301,136 @@ function applyLimits(data){
   if(sectionState){
     sectionState.textContent = anyOverride ? '(已分版本设置)' : '(全局生效)';
     sectionState.style.color = anyOverride ? 'var(--accent2)' : 'var(--dim)';
+  }
+}
+
+// ---- 临期账号轮换（两个出口各自一套开关 / 周期 / 名额 / 窗口） --------------
+// 状态文字在设置页就地显示「本轮选中谁、备用是谁、下次什么时候换」。动态
+// 拼出来的中文不会被 i18n 的整句词典命中，所以标签单独过一遍 WB_I18N。
+function expiryRotText(text){
+  try {
+    const api = window.WB_I18N;
+    if(!api) return text;
+    const lang = api.current && api.current();
+    if(lang === 'en') return api.translate(text);
+    if(lang === 'zh-Hant') return api.translateHant(text);
+  } catch(e){}
+  return text;
+}
+
+function expiryRotStatus(entry){
+  if(!entry || entry.enabled !== true) return expiryRotText('未启用');
+  const picks = (entry.selected_accounts || []).map(a =>
+    a.nickname + (a.days !== null && a.days !== undefined
+      ? ' (' + Number(a.days).toFixed(1) + expiryRotText(' 天') + ')' : ''));
+  const bits = [];
+  bits.push(picks.length
+    ? (expiryRotText('本轮') + '：' + picks.join('、'))
+    : expiryRotText('无临期账号'));
+  if(entry.standby_account && entry.standby_account.nickname){
+    bits.push(expiryRotText('备用') + '：' + entry.standby_account.nickname);
+  }
+  const next = Number(entry.next_at || 0);
+  if(next > 0){
+    bits.push(expiryRotText('下次') + '：' + new Date(next * 1000).toLocaleString());
+  }
+  return bits.join(' · ');
+}
+
+function applyExpiryRotation(data){
+  const cfg = data.expiry_rotation || {};
+  const state = (data.expiry_rotation_state || {}).realms || {};
+  const sections = [
+    {realm:'intl', prefix:'Intl'},
+    {realm:'cn',   prefix:'Cn'},
+  ];
+  for(const {realm, prefix} of sections){
+    const entry = cfg[realm] || {};
+    const on = document.getElementById('expiryRot' + prefix + 'Enabled');
+    if(on) on.checked = entry.enabled === true;
+    const interval = document.getElementById('expiryRot' + prefix + 'Interval');
+    if(interval) interval.value = String(Number(entry.interval_minutes || 60));
+    const accounts = document.getElementById('expiryRot' + prefix + 'Accounts');
+    if(accounts) accounts.value = String(Number(entry.accounts || 1));
+    const windowEl = document.getElementById('expiryRot' + prefix + 'Window');
+    if(windowEl) windowEl.value = String(Number(entry.window_days || 0));
+    const status = document.getElementById('expiryRot' + prefix + 'State');
+    if(status){
+      status.textContent = expiryRotStatus(state[realm]);
+      status.style.color = entry.enabled === true ? 'var(--accent2)' : 'var(--dim)';
+    }
+  }
+  const fallback = document.getElementById('expiryRotFallback');
+  if(fallback) fallback.checked = cfg.fallback !== false;
+  const includeDisabled = document.getElementById('expiryRotIncludeDisabled');
+  if(includeDisabled) includeDisabled.checked = cfg.include_disabled !== false;
+  const refresh = document.getElementById('expiryRotRefresh');
+  if(refresh) refresh.checked = cfg.refresh_credits !== false;
+  const sectionState = document.getElementById('setExpiryRotationState');
+  if(sectionState){
+    const anyOn = (cfg.intl || {}).enabled === true || (cfg.cn || {}).enabled === true;
+    sectionState.textContent = anyOn
+      ? (expiryRotText('国际' ) + (cfg.intl && cfg.intl.enabled ? '✓' : '✗')
+         + ' · ' + expiryRotText('国内') + (cfg.cn && cfg.cn.enabled ? '✓' : '✗'))
+      : expiryRotText('未启用');
+    sectionState.style.color = anyOn ? 'var(--accent2)' : 'var(--dim)';
+  }
+}
+
+function expiryRotNumber(prefix, field, label, low, high){
+  const input = document.getElementById('expiryRot' + prefix + field);
+  const value = Math.floor(Number(input && input.value));
+  if(!Number.isFinite(value) || value < low || value > high){
+    toast('「' + label + '」请填 ' + low + '-' + high + ' 的整数', 'warn');
+    return null;
+  }
+  return value;
+}
+
+async function saveExpiryRotation(btn){
+  const payload = {};
+  for(const {realm, prefix, label} of [
+    {realm:'intl', prefix:'Intl', label:'国际版'},
+    {realm:'cn',   prefix:'Cn',   label:'国内版'},
+  ]){
+    const interval = expiryRotNumber(prefix, 'Interval', label + '切换周期', 1, 10080);
+    if(interval === null) return;
+    const accounts = expiryRotNumber(prefix, 'Accounts', label + '每轮启用账号数', 1, 50);
+    if(accounts === null) return;
+    const windowDays = expiryRotNumber(prefix, 'Window', label + '临期窗口', 0, 365);
+    if(windowDays === null) return;
+    payload[realm] = {
+      enabled: !!(document.getElementById('expiryRot' + prefix + 'Enabled') || {}).checked,
+      interval_minutes: interval,
+      accounts: accounts,
+      window_days: windowDays,
+    };
+  }
+  payload.fallback = !!(document.getElementById('expiryRotFallback') || {}).checked;
+  payload.include_disabled = !!(document.getElementById('expiryRotIncludeDisabled') || {}).checked;
+  payload.refresh_credits = !!(document.getElementById('expiryRotRefresh') || {}).checked;
+  if(btn) btn.disabled = true;
+  try {
+    await postJSON('/settings/save', {expiry_rotation: payload});
+    toast('轮换设置已保存', 'ok');
+    loadSettings();
+  } catch(e) {
+    toast('保存失败: ' + e.message, 'bad');
+  } finally {
+    if(btn) btn.disabled = false;
+  }
+}
+
+async function runExpiryRotation(realm, btn){
+  if(btn) btn.disabled = true;
+  try {
+    await postJSON('/expiry-rotation/run', {realm: realm || 'all'});
+    toast('已立即轮换', 'ok');
+    loadSettings();
+  } catch(e) {
+    toast('轮换失败: ' + e.message, 'bad');
+  } finally {
+    if(btn) btn.disabled = false;
   }
 }
 

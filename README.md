@@ -176,7 +176,7 @@ python tests/run_all.py            # 全部套件
 python tests/run_all.py realm      # 只跑名字里含 realm 的
 ```
 
-- 234 个套件：175 个 Python + 59 个 JS；JS 需要 PATH 上有 `node`，缺失时会跳过并提示。
+- 236 个套件：176 个 Python + 60 个 JS；JS 需要 PATH 上有 `node`，缺失时会跳过并提示。
 - `tests/_mobile_check.py` 是独立的 Playwright 手机/桌面布局检查器（需自行安装 Playwright），按需手动运行，不在上面的套件集里。
 - CI（`.github/workflows/tests.yml`）跑同一条命令：Ubuntu 上 python 3.9 与 3.12（3.9 是本项目声称的最低版本），Windows 上 python 3.12；推送 `v*` tag 时额外断言 **tag == 源码版本**（`-ci` 演练 tag 豁免）。
 
@@ -483,6 +483,7 @@ export ANTHROPIC_API_KEY="你在看板设置中添加并绑定的API_Key"
 
 <!-- 发版时：把下面的 Unreleased 段落整理成新版本号（## vX.Y.Z），整体移入 docs/CHANGELOG.md 顶部 -->
 
+- **临期账号轮换（国际版 / 国内版分开开关）**：在原有「临期积分优先」的软加权之外，新增按出口独立运行的硬轮换。每个出口可分别设置开关、切换周期（1–10080 分钟）、每轮启用账号数（1–50）和临期窗口（0–365 天，0 = 不限天数），按账号「最早会真正作废的积分包」升序选人；选中的账号优先接单，若原本手动停用会临时打开 LLM 开关，移出名单或关闭功能后恢复原开关（`tasksEnabled` 永不改动）。回退开启（默认）时额外保持 1 个次优临期账号作为备用，选中账号全部不可用（冷却 / 达日限额 / 凭证失效）时由它顶上；关闭回退则名单全不可用时不再把流量漏给名单外账号。另可开关「包含手动停用的账号」与「切换前刷新过旧的积分数据」。设置页新增面板区块、两个出口的实时状态（本轮名单、备用号、下次切换时间）与「立即轮换」按钮；账号行显示「轮换中」徽章。状态落在 `accounts/expiry_rotation.json`，重启后沿用当前名单与剩余周期；关闭功能或没有临期账号时名单自动清空，派发与改动前完全一致。新增 `tests/_test_expiry_rotation.py`（23 项）与 1 个 JS 套件（静态 + 交互）。 / **Expiry-account rotation with independent Global / China switches**: beyond the existing soft expiring-credits weighting, a hard rotation now runs per exit. Each exit has its own switch, switch interval (1–10080 minutes), accounts per round (1–50) and expiry window (0–365 days; 0 = no day limit), choosing accounts by the soonest package that would really lapse. The selected accounts are served first; a selected account that was manually disabled gets its LLM switch enabled temporarily and is restored when it leaves the batch or the feature is turned off (`tasksEnabled` is never touched). With fallback on (the default) one next-best expiring account stays enabled as a standby and takes over when every selected account is unavailable (cooling down, over a daily limit, expired credential); with fallback off, traffic never leaks outside the batch. Two more switches control whether manually disabled accounts may participate and whether stale credit snapshots are refreshed before choosing. The settings page gains the panel section, live per-exit status (this round's accounts, standby, next switch time) and a Rotate now button; account rows carry a Rotating badge. State lives in `accounts/expiry_rotation.json`, so a restart keeps the current batch and the remaining interval; turning the feature off or having no expiring accounts clears the batch and restores the previous dispatch behaviour exactly. Added `tests/_test_expiry_rotation.py` (23 checks) and one JS suite (static + interaction).
 - **面板密码加密异常明确报错**（#658）：解释器缺少 `hashlib.pbkdf2_hmac` 支持时（如 Windows SAC 拦截便携运行时 DLL），不再将计算异常吞成「密码错误」返回 401，而是明确返回 500 与环境排查指引；启动自检与 `/health`、`/panel/status` 暴露 `crypto_ok` 状态并在面板提示。新增 `tests/_test_panel_crypto_unavailable.py`。
 - **v1.9.1 发布**：集成 #692 与 #693，详见 [更新记录](docs/CHANGELOG.md#v191)。
 - **流式终止**：设置 `WB_STOP_AT_SSE_DONE=1` 后，收到上游 SSE `[DONE]` 立即结束读取；默认关闭，保持原有行为。 / **Stream termination**: set `WB_STOP_AT_SSE_DONE=1` to stop reading at the upstream SSE `[DONE]` marker; disabled by default to retain existing behavior.

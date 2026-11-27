@@ -71,6 +71,7 @@ import wb_activity
 import wb_atrest
 import wb_catalog
 import wb_egress
+import wb_expiry_rotation
 import wb_ipintel
 import wb_logstore
 import wb_pricing
@@ -10190,6 +10191,8 @@ def runtime_settings_view():
         "api_keys": keys,
         "deleted_api_keys": deleted_keys,
         "limits": wb_settings.limits_snapshot(ACCOUNTS_DIR),
+        "expiry_rotation": wb_settings.expiry_rotation_config(ACCOUNTS_DIR),
+        "expiry_rotation_state": wb_expiry_rotation.snapshot(POOL),
         "reserve_credits": wb_settings.reserve_credits(ACCOUNTS_DIR),
         "daily_token_limit": wb_settings.daily_token_limit(ACCOUNTS_DIR),
         "daily_credit_limit": wb_settings.daily_credit_limit(ACCOUNTS_DIR),
@@ -18888,6 +18891,8 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if path.startswith("/settings"):
             return True
+        if path.startswith("/expiry-rotation"):
+            return True
         if path.startswith("/updates"):
             return True
         if path.startswith("/logs"):
@@ -19916,6 +19921,27 @@ class Handler(BaseHTTPRequestHandler):
                 apply_daily_guards(refresh=True)
             if "expiring_window_days" in touched and POOL:
                 POOL.apply_expiring_window()
+
+        if "expiry_rotation" in payload:
+            # 临期账号轮换的配置：两个出口各自一套开关/周期/名额/窗口，外加
+            # 回退与刷新两个全局开关。保存后立刻生效：关闭的出口马上恢复账号
+            # 原来的开关，开启的出口用现有积分快照先轮换一轮（不额外打上游）。
+            raw = payload.get("expiry_rotation")
+            if not isinstance(raw, dict):
+                return self._error(400, "expiry_rotation must be an object",
+                                   "invalid_request_error")
+            try:
+                reply["expiry_rotation"] = wb_settings.set_expiry_rotation(
+                    ACCOUNTS_DIR, raw)
+            except ValueError as exc:
+                return self._error(400, str(exc), "invalid_request_error")
+            try:
+                reply["expiry_rotation_state"] = wb_expiry_rotation.apply_config(
+                    POOL, log)
+            except Exception as exc:
+                # 配置已经落盘；应用失败只记录，不让整个设置保存报错。
+                log("expiry rotation apply failed: %s" % exc)
+                reply["expiry_rotation_error"] = str(exc)[:200]
 
         if "pricing_enabled" in payload:
             raw = payload.get("pricing_enabled")
@@ -22418,6 +22444,33 @@ class Handler(BaseHTTPRequestHandler):
             if not self._panel_ok():
                 return self._error(401, "panel password required", "invalid_request_error")
             return self._handle_settings_save()
+        if path == "/expiry-rotation/run":
+            # 设置页「立即轮换」：忽略周期时钟，用当前积分快照重选一轮。
+            if not self._panel_ok():
+                return self._error(401, "panel password required", "invalid_request_error")
+            payload = self._payload_or_error()
+            if payload is None:
+                return
+            if not isinstance(payload, dict):
+                return self._error(400, "expected a JSON object",
+                                   "invalid_request_error")
+            realm = str(payload.get("realm") or "").strip().lower()
+            if realm in ("", "all"):
+                target = None
+            elif realm in wb_settings.EXPIRY_ROTATION_REALMS:
+                target = realm
+            else:
+                return self._error(400, "realm must be intl, cn or all",
+                                   "invalid_request_error")
+            if POOL is None:
+                return self._error(503, "account pool unavailable")
+            try:
+                state = wb_expiry_rotation.run_now(POOL, log, realm=target)
+            except Exception as exc:
+                log("expiry rotation run failed: %s" % exc)
+                return self._error(500, "rotating failed: %s" % str(exc)[:200])
+            return self._json_panel(200, {"ok": True,
+                                          "expiry_rotation_state": state})
         if path == "/updates/check":
             # Panel-only management write, like the pricing ones. No body to
             # read: the action takes no parameters, so a button that posts
@@ -23172,6 +23225,13 @@ def _bootstrap_runtime(args):
     POOL.load()
     POOL.apply_proxy_slots()
     apply_reserve_credits()
+    # 临期账号轮换：沿用上一轮的名单与下一轮时刻；启动时先恢复被关闭出口的
+    # 账号开关，再按名单临时启用需要派发的账号（在 resize_chat_slots 之前，
+    # 自动并发上限才能把这一轮的账号算进去）。
+    try:
+        wb_expiry_rotation.boot(POOL, log)
+    except Exception as exc:
+        log("expiry rotation boot failed: %s" % exc)
     # WB_MAX_CONCURRENT_CHAT=auto: size the chat ceiling from the pool that was
     # just loaded. Runs before the listener exists, so no request can hold a
     # slot yet and the semaphore swap is safe.

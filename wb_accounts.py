@@ -4096,8 +4096,9 @@ NON_ACCOUNT_FILES = ("settings.json", "active_realm.json")
 # 和账号凭证放在同一个目录、但本身不是账号的文件。跳过它们，免得每次启动
 # 都被当成「损坏的账号」解析并打一条 error 日志（settings.json 是面板设置，
 # active_realm.json 是区域开关，model_windows.json 是额度窗口记录，
-# quota_scan.json 是主动额度查询记录）。
-NON_ACCOUNT_FILES = ("settings.json", "active_realm.json", "model_windows.json", "quota_scan.json")
+# quota_scan.json 是主动额度查询记录，expiry_rotation.json 是临期轮换状态）。
+NON_ACCOUNT_FILES = ("settings.json", "active_realm.json", "model_windows.json",
+                     "quota_scan.json", "expiry_rotation.json")
 
 
 class AccountPool(object):
@@ -4125,6 +4126,13 @@ class AccountPool(object):
         # 页内轮转（超限对话）的每页游标，键是 (页号, 页大小)；整池轮转仍用
         # _cursor，两条轮转互不挪动对方的位置。派生值，不落盘。
         self._page_cursors = {}
+        # 临期账号轮换的当前名单：realm -> {uid}。空集合 = 该出口没有轮换，
+        # 派发与从前完全一致；非空时名单内账号先接单（见 _pick_rotation_first）。
+        # `_rotation_fallback` 决定名单全不可用时是否让其他账号顶上。两者都由
+        # wb_expiry_rotation 周期写入，纯派生值，不落盘（状态在那个模块自己的
+        # JSON 里）。
+        self._rotation_selected = {}
+        self._rotation_fallback = True
         # uid 排序表的缓存：池成员没变就直接复用，变了重建（见 _page_ranks）。
         self._page_order_cache = None
         self.affinity = SessionAffinity()
@@ -4220,7 +4228,21 @@ class AccountPool(object):
     def list_public(self, realm=None):
         with self._lock:
             accs = self.accounts if (not realm or realm == "all") else [a for a in self.accounts if a.realm == realm]
-            return [a.public() for a in accs]
+            rotation = dict((r, set(uids))
+                            for r, uids in self._rotation_selected.items())
+            fallback = self._rotation_fallback
+        rows = []
+        for account in accs:
+            row = account.public()
+            # 临期轮换的两个派生字段只给看板用：本轮是否被选中、最早到期的
+            # 积分包还有几天。它们不是账号文件的一部分，也不参与调度判断
+            # （调度读的是池上的 _rotation_selected）。
+            selected = account.uid in rotation.get(account.realm, ())
+            row["expiryRotation"] = selected
+            row["expiryRotationFallback"] = fallback
+            row["expiryRotationDays"] = account.soonest_expiring_days()
+            rows.append(row)
+        return rows
 
     def get(self, uid):
         with self._lock:
@@ -4479,6 +4501,73 @@ class AccountPool(object):
                 account.expiring_window_days = _realm_limit(values, account.realm)
         return values
 
+    def apply_expiry_rotation(self, selection=None, fallback=True):
+        """Install the expiry-rotation selection written by wb_expiry_rotation.
+
+        `selection` maps a realm to the uids of this round's accounts. Only
+        those accounts are handed out first; the rest of the realm stays as
+        the fallback path, gated by `fallback`. An empty / missing realm means
+        "no rotation here", which is byte-for-byte the old dispatch.
+
+        Runtime-only on purpose: the durable copy lives in the rotation
+        module's own state file, so a rollback of the gateway never inherits a
+        half-written selection from a credential file.
+        """
+        clean = {}
+        for realm in ("intl", "cn"):
+            raw = (selection or {}).get(realm) or ()
+            clean[realm] = set(str(uid) for uid in raw if uid)
+        with self._lock:
+            self._rotation_selected = clean
+            self._rotation_fallback = bool(fallback)
+            # Drop cursors for realms that no longer rotate, so a later
+            # re-enable starts from the first account instead of a stale slot.
+            for key in list(self._page_cursors):
+                if (isinstance(key, tuple) and len(key) == 2
+                        and key[0] == "rotation" and not clean.get(key[1])):
+                    self._page_cursors.pop(key, None)
+        return clean
+
+    def _rotation_uids(self, realm=None):
+        """The uids of this round's rotation for a realm (all realms if None)."""
+        with self._lock:
+            if realm:
+                return set(self._rotation_selected.get(realm) or ())
+            out = set()
+            for uids in self._rotation_selected.values():
+                out.update(uids)
+            return out
+
+    def _rotation_group(self, snapshot, realm, page=None):
+        """The in-rotation accounts to offer first, or None when none rotate.
+
+        `snapshot` is the realm/allowed-filtered pool. A page conversation
+        normally rotates over its page, but a page that contains none of this
+        round's accounts must not defeat the rotation: in that case the whole
+        realm's selection is used instead. Returning None (rather than an
+        empty list) is what keeps "no rotation" distinct from "rotation with
+        nobody available".
+        """
+        with self._lock:
+            if realm:
+                selected = set(self._rotation_selected.get(realm) or ())
+            else:
+                # realm=None means "any realm" (rare; normal dispatch always
+                # resolves one). Honour every realm's batch rather than ignoring
+                # the rotation entirely.
+                selected = set()
+                for uids in self._rotation_selected.values():
+                    selected.update(uids)
+        if not selected:
+            return None
+        group = [a for a in snapshot if a.uid in selected]
+        if page is not None and group:
+            page_group = [a for a in self._page_slice(snapshot, page)
+                          if a.uid in selected]
+            if page_group:
+                return page_group
+        return group
+
     def apply_remaining_weights(self, weights):
         """换上 wb_proxy 算好的 (账号, 模型) 权重表（剩余用量优先调度）。
 
@@ -4690,9 +4779,23 @@ class AccountPool(object):
           every oversized body onto a single account.
         """
         exclude = exclude or set()
-        if session_key and page is None:
+        with self._lock:
+            if realm:
+                rotation = set(self._rotation_selected.get(realm) or ())
+            else:
+                rotation = set()
+                for uids in self._rotation_selected.values():
+                    rotation.update(uids)
+            rotation_fallback = self._rotation_fallback
+
+        def try_affinity(only_uids=None, skip_uids=None):
+            """The warmest bound account meeting the filter, or None."""
             for uid in self.affinity.recent(session_key):
                 if uid in exclude:
+                    continue
+                if only_uids is not None and uid not in only_uids:
+                    continue
+                if skip_uids is not None and uid in skip_uids:
                     continue
                 # A bound conversation must not route around the key's account
                 # restriction: the binding was made by a request that was
@@ -4702,6 +4805,30 @@ class AccountPool(object):
                 account = self.get(uid)
                 if account and account.realm == realm and account.ready(model=model):
                     self.affinity.bind(session_key, uid)
+                    return account
+            return None
+
+        if session_key and page is None:
+            # 临期轮换期间先回到名单内的暖号；名单全不可用且 fallback 关着时
+            # 直接报告没有账号，不让会话粘性把流量带回轮换名单之外。
+            if rotation:
+                account = try_affinity(only_uids=rotation)
+                if account is not None:
+                    return account
+                account = self.pick(realm=realm, exclude=exclude, model=model,
+                                    page=page, allowed=allowed)
+                if account is not None:
+                    self.affinity.bind(session_key, account.uid)
+                    return account
+                if not rotation_fallback:
+                    return None
+                # 回退：名单外的暖号也可以接，但排在名单之后。
+                account = try_affinity(skip_uids=rotation)
+                if account is not None:
+                    return account
+            else:
+                account = try_affinity()
+                if account is not None:
                     return account
         account = self.pick(realm=realm, exclude=exclude, model=model, page=page,
                             allowed=allowed)
@@ -4721,8 +4848,25 @@ class AccountPool(object):
         exclude = exclude or set()
         with self._lock:
             snapshot = [a for a in self.accounts if not realm or a.realm == realm]
+            rotation_fallback = self._rotation_fallback
         if allowed is not None:
             snapshot = [a for a in snapshot if a.uid in allowed]
+        if not snapshot:
+            return None
+        # 临期账号轮换（Expiry rotation）：本轮名单内的账号先接单。它比手动权重
+        # 更硬——手动权重表达的是「多用这个号」，轮换表达的是「这一轮只烧这几个
+        # 临期号」，两者冲突时轮换优先。名单全不可用时按配置回退：fallback 开着
+        # 就继续走下面的自动偏好与轮询，关着就直接报告没有可用账号，避免流量
+        # 悄悄漏到非临期号上。没有轮换名单时这一层返回 None，行为与从前一致。
+        rotation_group = self._rotation_group(snapshot, realm, page=page)
+        if rotation_group:
+            account = self._rotate_pick(
+                rotation_group, exclude, model,
+                cursor_key=("rotation", realm or "all"))
+            if account is not None:
+                return account
+            if not rotation_fallback:
+                return None
         if page is not None:
             snapshot = self._page_slice(snapshot, page)
         if not snapshot:
