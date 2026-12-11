@@ -228,6 +228,14 @@ MAX_LOG_DB_MAX_ROWS = 100_000_000
 MAX_LOG_DB_MAX_DAYS = 36500
 MAX_LOG_DB_MAX_BYTES = 100 * 1024 ** 3
 
+# 会话消息记录：每轮对话把「时间、会话、模型、积分消耗、输入/输出 token 与
+# 正文」追加进 usage/session-log.jsonl。与日志落库一样缺失键读作关——正文字
+# 段带隐私，必须由使用者显式开启。保留天数默认 7 天，留空表示不自动清理。
+SESSION_LOG_ENABLED_KEY = "session_log_enabled"
+SESSION_LOG_RETENTION_DAYS_KEY = "session_log_retention_days"
+DEFAULT_SESSION_LOG_RETENTION_DAYS = 7
+MAX_SESSION_LOG_RETENTION_DAYS = 36500
+
 _lock = threading.RLock()
 
 
@@ -2319,6 +2327,52 @@ def set_log_db_max_bytes(accounts_dir, value):
     with _lock:
         data = load(accounts_dir)
         data[LOG_DB_MAX_BYTES_KEY] = stored
+        save(accounts_dir, data)
+    return stored
+
+
+def session_log_enabled(accounts_dir):
+    """Whether per-conversation message logs are written to usage/.
+
+    Off unless the operator turns it on. Rows carry message text, so an install
+    that never asked for it must never create the file.
+    """
+    return load(accounts_dir).get(SESSION_LOG_ENABLED_KEY) is True
+
+
+def set_session_log_enabled(accounts_dir, enabled):
+    """Persist the session-message-log switch. Returns the stored boolean."""
+    enabled = bool(enabled)
+    with _lock:
+        data = load(accounts_dir)
+        data[SESSION_LOG_ENABLED_KEY] = enabled
+        save(accounts_dir, data)
+    return enabled
+
+
+def session_log_retention_days(accounts_dir):
+    """Age cap for session-message rows, in days; None means no age cap.
+
+    Like the log-database cap, an absent key reads as the 7-day default so a
+    fresh install never grows without bound. Clearing the field stores None and
+    turns automatic cleanup off.
+    """
+    data = load(accounts_dir)
+    if SESSION_LOG_RETENTION_DAYS_KEY not in data:
+        return DEFAULT_SESSION_LOG_RETENTION_DAYS
+    raw = data.get(SESSION_LOG_RETENTION_DAYS_KEY)
+    if raw is None:
+        return None
+    return _positive_cap(raw, DEFAULT_SESSION_LOG_RETENTION_DAYS,
+                         MAX_SESSION_LOG_RETENTION_DAYS)
+
+
+def set_session_log_retention_days(accounts_dir, value):
+    """Persist the age cap (blank clears it). Returns the stored value."""
+    stored = _clearable_cap(value, MAX_SESSION_LOG_RETENTION_DAYS)
+    with _lock:
+        data = load(accounts_dir)
+        data[SESSION_LOG_RETENTION_DAYS_KEY] = stored
         save(accounts_dir, data)
     return stored
 

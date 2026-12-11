@@ -1659,6 +1659,13 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     '保存失败:': 'Save failed:',
     '保存槽位': 'Save slots',
     '保留积分': 'Reserved credits',
+    '会话消息记录': 'Session message log',
+    '启用会话记录': 'Enable session log',
+    '已启用会话记录': 'Session log enabled',
+    '已关闭会话记录': 'Session log disabled',
+    '已导出会话记录': 'Session log exported',
+    '导出 CSV': 'Export CSV',
+    '最多保留天数（留空 = 不自动清理，默认 7）': 'Retention days (empty = no automatic cleanup, default 7)',
     '修改失败:': 'Update failed:',
     '修改密码': 'Change password',
     '候选：': 'Candidates:',
@@ -5753,6 +5760,34 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
           <div style="flex:1;min-width:150px">
             <div style="font-size:12px;color:var(--dim);margin-bottom:4px">日志库大小上限 MB（留空 = 不限）</div>
             <input id="setLogDbMaxMB" type="number" min="1" placeholder="不限"
+                   style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">会话消息记录 <em id="setSessionLogState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              默认关闭。开启后每轮对话追加一条记录到 <span class="mono">usage/session-log.jsonl</span>：
+              时间、会话、模型、积分消耗、输入/输出 token 与正文。正文按保留天数自动清理，
+              留空表示不自动清理；记录包含消息正文，请按需开启。
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              <input id="setSessionLogEnabled" type="checkbox" style="width:16px;height:16px">
+              启用会话记录
+            </label>
+            <button onclick="saveSessionLog(this)">保存</button>
+            <button class="sec" onclick="exportSessionLog(this)">导出 CSV</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+          <div style="flex:1;min-width:180px">
+            <div style="font-size:12px;color:var(--dim);margin-bottom:4px">最多保留天数（留空 = 不自动清理，默认 7）</div>
+            <input id="setSessionLogRetentionDays" type="number" min="1" placeholder="7"
                    style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
           </div>
         </div>
@@ -12086,6 +12121,15 @@ async function loadSettings(showToast){
       fillCapInput('setLogDbMaxRows', data.log_db_max_rows);
       fillCapInput('setLogDbMaxDays', data.log_db_max_days);
       fillCapInputMB('setLogDbMaxMB', data.log_db_max_bytes);
+      const sessionLogEnabled = data.session_log_enabled === true;
+      const sessionLogEnabledInput = document.getElementById('setSessionLogEnabled');
+      if(sessionLogEnabledInput) sessionLogEnabledInput.checked = sessionLogEnabled;
+      const sessionLogState = document.getElementById('setSessionLogState');
+      if(sessionLogState){
+        sessionLogState.textContent = sessionLogEnabled ? '(已启用)' : '(未启用)';
+        sessionLogState.style.color = sessionLogEnabled ? 'var(--accent2)' : 'var(--dim)';
+      }
+      fillCapInput('setSessionLogRetentionDays', data.session_log_retention_days);
     // Rebuild the editable rows, keeping stored values so an untouched field
     // is not accidentally blanked.
     API_KEY_ROWS = (data.api_keys || []).map(k => ({
@@ -13476,6 +13520,53 @@ async function saveLogDb(btn){
     toast('保存失败: ' + e.message, 'bad');
   } finally {
     if(btn) btn.disabled = false;
+  }
+}
+
+/* ---- 会话消息记录 ----
+   开关与保留天数一起提交；天数留空发 null，服务端存成「不自动清理」。
+   记录正文只通过 CSV 导出（见 exportSessionLog），面板本身不做查看器。 */
+async function saveSessionLog(btn){
+  const enabledEl = document.getElementById('setSessionLogEnabled');
+  const days = capInputValue('setSessionLogRetentionDays');
+  const payload = {
+    session_log_enabled: !!(enabledEl && enabledEl.checked),
+    session_log_retention_days: days,
+  };
+  if(btn) btn.disabled = true;
+  try {
+    await postJSON('/settings/save', payload);
+    toast(payload.session_log_enabled ? '已启用会话记录' : '已关闭会话记录', 'ok');
+    loadSettings();
+  } catch(e) {
+    toast('保存失败: ' + e.message, 'bad');
+  } finally {
+    if(btn) btn.disabled = false;
+  }
+}
+async function exportSessionLog(btn){
+  if(btn){ btn.disabled = true; btn.textContent = '导出中...'; }
+  try{
+    // A plain <a href> would not carry the X-Panel-Token header, so a
+    // password-only session would be rejected; fetch and save the blob.
+    const r = await fetch('/session-log/export', {cache:'no-store', headers: authHeaders()});
+    if(r.status === 401 || r.status === 403){ panelSessionLost(); throw new Error('unauthorized'); }
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    const blob = await r.blob();
+    let name = 'wb-session-log.csv';
+    const cd = r.headers.get('Content-Disposition') || '';
+    const m = cd.match(/filename="([^"]+)"/);
+    if(m) name = m[1];
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast('已导出会话记录', 'ok');
+  }catch(e) {
+    toast('导出失败: ' + e.message, 'bad');
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = '导出 CSV'; }
   }
 }
 

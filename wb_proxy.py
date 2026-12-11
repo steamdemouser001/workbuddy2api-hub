@@ -75,6 +75,7 @@ import wb_expiry_rotation
 import wb_ipintel
 import wb_logstore
 import wb_pricing
+import wb_session_log
 import wb_settings
 import wb_webprompts
 import wb_tiers
@@ -931,6 +932,42 @@ def record_upstream_usage(upstream, requested_model, usage, **kwargs):
     """Record the model actually billed upstream, preserving the client alias."""
     billed_model = getattr(upstream, "_wb_billed_model", requested_model)
     record_usage(billed_model, usage, requested_model=requested_model, **kwargs)
+
+
+def record_session_turn(upstream, requested_model, usage, output_text,
+                        session=None, request_messages=None, stream=None,
+                        account=None, key=None, realm=None):
+    """Append one completed turn to the per-conversation message log.
+
+    Off by default; the switch is read here rather than at the call sites so
+    every route (chat completions, Responses) honours the same setting. Any
+    failure is swallowed: this is an audit side channel and must never turn a
+    served response into an error.
+    """
+    try:
+        if not wb_settings.session_log_enabled(ACCOUNTS_DIR):
+            return None
+        billed_model = getattr(upstream, "_wb_billed_model", requested_model)
+        messages = request_messages if isinstance(request_messages, list) else None
+        return wb_session_log.record(
+            USAGE_DIR,
+            session,
+            billed_model,
+            wb_session_log.last_user_message(messages),
+            output_text or "",
+            usage=_extract_usage(usage),
+            stream=stream,
+            account=account,
+            key=key,
+            realm=realm,
+            msgs=len(messages) if messages is not None else None,
+            retention_days=wb_settings.session_log_retention_days(ACCOUNTS_DIR))
+    except Exception as exc:
+        try:
+            log("session log failed: %s" % exc, level="WARNING")
+        except Exception:
+            pass
+        return None
 
 
 def _persist_usage(row, fail_label):
@@ -10266,6 +10303,13 @@ def runtime_settings_view():
         "log_db_max_rows": wb_settings.log_db_max_rows(ACCOUNTS_DIR),
         "log_db_max_days": wb_settings.log_db_max_days(ACCOUNTS_DIR),
         "log_db_max_bytes": wb_settings.log_db_max_bytes(ACCOUNTS_DIR),
+        "session_log_enabled": wb_settings.session_log_enabled(ACCOUNTS_DIR),
+        "session_log_retention_days":
+            wb_settings.session_log_retention_days(ACCOUNTS_DIR),
+        "session_log_retention_days_default":
+            wb_settings.DEFAULT_SESSION_LOG_RETENTION_DAYS,
+        "session_log_retention_days_max":
+            wb_settings.MAX_SESSION_LOG_RETENTION_DAYS,
         "accounts_collapsed": wb_settings.accounts_collapsed(ACCOUNTS_DIR),
         "accounts_separate_tab": wb_settings.accounts_separate_tab(ACCOUNTS_DIR),
         "key_before_hidden": wb_settings.key_before_hidden(ACCOUNTS_DIR),
@@ -17382,6 +17426,7 @@ def stream_messages_events(raw_iter, model, holder=None):
         "tools": {},
         "tool_order": [],
         "usage": None,
+        "text_parts": [],
     }
 
     def usage_payload():
@@ -17482,6 +17527,7 @@ def stream_messages_events(raw_iter, model, holder=None):
             })
         text = delta.get("content")
         if isinstance(text, str) and text:
+            state["text_parts"].append(text)
             for frame in ensure_text():
                 yield frame
             yield anthropic_sse_frame("content_block_delta", {
@@ -17557,6 +17603,7 @@ def stream_messages_events(raw_iter, model, holder=None):
     # response records it on the usage row, and without this every streamed
     # Messages request was logged as usage_missing.
     holder["usage"] = state.get("usage")
+    holder["text"] = "".join(state.get("text_parts") or [])
     yield anthropic_sse_frame("message_delta", {
         "delta": {"stop_reason": state["stop"], "stop_sequence": None},
         "usage": usage_payload(),
@@ -18207,6 +18254,11 @@ def stream_responses_events(upstream, model, holder):
                 tool_calls_map.pop(idx, None)
                 dropped_truncated += 1
     yield from _finalize()
+    # The session log needs the assistant text, not the SSE frames. text_parts
+    # is complete only after the finalize flush (a pending DSML buffer is
+    # moved into it there), so publish it once the generator is done.
+    holder["text"] = "".join(text_parts)
+    holder["reasoning"] = "".join(reason_parts)
 
 # ---------------------------------------------------------------------------
 # HTTP layer
@@ -18897,6 +18949,8 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if path.startswith("/logs"):
             return True
+        if path.startswith("/session-log"):
+            return True
         # 控制台窗口显隐 / 服务关闭是本机操作者的面板功能，与 /updates、
         # /logs 同属 panel-only。
         if path.startswith("/console"):
@@ -19037,6 +19091,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._get_logs(query)
         if path == "/logs/export":
             return self._get_logs_export()
+        if path == "/session-log/export":
+            return self._get_session_log_export(query)
         if path == "/settings/reveal":
             return self._get_settings_reveal(query)
         if path == "/agents":
@@ -19570,6 +19626,34 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(text_content)
+        return
+
+    def _get_session_log_export(self, query):
+        """Download the retained session-message rows as a CSV table.
+
+        The panel deliberately keeps no viewer for this data: the request only
+        asked for one export button, so the CSV is the whole surface. An
+        optional ?days=N narrows the export without touching the cleanup rule.
+        """
+        days = None
+        raw = (query.get("days") or [""])[0]
+        if raw:
+            try:
+                value = int(raw)
+                days = value if value > 0 else None
+            except (TypeError, ValueError):
+                days = None
+        rows = wb_session_log.read_rows(USAGE_DIR, days=days)
+        body = wb_session_log.csv_bytes(rows)
+        filename = "wb-session-log-%s.csv" % time.strftime("%Y%m%d-%H%M%S")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/csv; charset=utf-8")
+        self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        self.send_header("Content-Length", str(len(body)))
+        if cors_origin_allowed(self.path):
+            self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(body)
         return
 
     def _get_settings_reveal(self, query):
@@ -20335,6 +20419,26 @@ class Handler(BaseHTTPRequestHandler):
                     log_db_touched = True
             if log_db_touched:
                 apply_log_db_settings()
+        if "session_log_enabled" in payload \
+                or "session_log_retention_days" in payload:
+            # 会话消息记录（默认关闭）：开关严格布尔；保留天数留空（null /
+            # "" / 0）表示不自动清理。天数一改就按新值清一次，已过期的正文
+            # 不会等到下一轮请求才消失。
+            if "session_log_enabled" in payload:
+                raw = payload.get("session_log_enabled")
+                if not isinstance(raw, bool):
+                    return self._error(
+                        400, "session_log_enabled must be true or false",
+                        "invalid_request_error")
+                wb_settings.set_session_log_enabled(ACCOUNTS_DIR, raw)
+                reply["session_log_enabled"] = raw
+            if "session_log_retention_days" in payload:
+                reply["session_log_retention_days"] = \
+                    wb_settings.set_session_log_retention_days(
+                        ACCOUNTS_DIR, payload.get("session_log_retention_days"))
+            retention = wb_settings.session_log_retention_days(ACCOUNTS_DIR)
+            if retention:
+                wb_session_log.boot(USAGE_DIR, retention, log)
         if "accounts_collapsed" in payload:
             # A disclosure state, and the only thing this branch may touch: the
             # submission carries just this key, so the settings it does not name
@@ -22172,6 +22276,13 @@ class Handler(BaseHTTPRequestHandler):
                      gen_ms=(wall - first_ms) if first_ms is not None else None,
                      fp=fp, account=account.uid, key=self._key_id(), effort=effort,
                      outcome=("failed" if holder.get("empty_reasoning") else "completed"))
+        if not holder.get("empty_reasoning"):
+            messages = (base_body or {}).get("messages")
+            record_session_turn(upstream, model, holder.get("usage"),
+                                holder.get("text") or "",
+                                session=wb_session_log.session_id(session_key, messages),
+                                request_messages=messages, stream=True,
+                                account=account.uid, key=self._key_id(), realm=realm)
         return
 
     def _responses_nonstream_response(self, upstream, model, custom_names, request_meta, fp, account, t_start, namespace_map=None, base_body=None, session_key=None, realm=None, effort=None):
@@ -22225,6 +22336,12 @@ class Handler(BaseHTTPRequestHandler):
                 502, "upstream returned reasoning without output text; retry")
         record_upstream_usage(upstream, model, chat_obj.get("usage"), stream=False, elapsed_ms=wall, fp=fp,
                      account=account.uid, key=self._key_id(), effort=effort)
+        messages = (base_body or {}).get("messages")
+        record_session_turn(upstream, model, chat_obj.get("usage"),
+                            result.get("output_text") or "",
+                            session=wb_session_log.session_id(session_key, messages),
+                            request_messages=messages, stream=False,
+                            account=account.uid, key=self._key_id(), realm=realm)
         return self._json(200, result)
 
     def _handle_messages_count_tokens(self, payload):
@@ -22351,6 +22468,12 @@ class Handler(BaseHTTPRequestHandler):
             wall = int((time.time() - t_start) * 1000)
             record_upstream_usage(upstream, model, chat_obj.get("usage"), stream=False, elapsed_ms=wall,
                          fp=fp, account=account.uid, key=self._key_id(), effort=effort)
+            messages = (base_body or {}).get("messages")
+            record_session_turn(upstream, model, chat_obj.get("usage"),
+                                wb_session_log.content_text(result.get("content")),
+                                session=wb_session_log.session_id(session_key, messages),
+                                request_messages=messages, stream=False,
+                                account=account.uid, key=self._key_id(), realm=realm)
             return self._json(200, result)
         except Exception as exc:
             wall = int((time.time() - t_start) * 1000)
@@ -22414,6 +22537,12 @@ class Handler(BaseHTTPRequestHandler):
                      ttft_ms=first_ms,
                      gen_ms=(wall - first_ms) if first_ms is not None else None,
                      fp=fp, account=account.uid, key=self._key_id(), effort=effort)
+        messages = (base_body or {}).get("messages")
+        record_session_turn(upstream, model, holder.get("usage"),
+                            holder.get("text") or "",
+                            session=wb_session_log.session_id(session_key, messages),
+                            request_messages=messages, stream=True,
+                            account=account.uid, key=self._key_id(), realm=realm)
         return
 
     def do_POST(self):
@@ -22676,6 +22805,7 @@ class Handler(BaseHTTPRequestHandler):
             )
         )
         session_key = extract_session_key(self.headers, payload)
+        session_id = wb_session_log.session_id(session_key, forwarded.get("messages"))
         fp = prompt_fingerprint(forwarded.get("messages"))
         want_stream = bool(payload.get("stream"))
         model = payload.get("model") or "hy4-preview"
@@ -22751,12 +22881,16 @@ class Handler(BaseHTTPRequestHandler):
             if want_stream:
                 return self._chat_stream_response(
                     upstream, model, fp, account, t_start, effort=effort,
-                    reopen=reopen_stream)
+                    reopen=reopen_stream, session=session_id,
+                    request_messages=forwarded.get("messages"), realm=req_realm)
             return self._chat_nonstream_response(
-                upstream, model, fp, account, t_start, effort=effort)
+                upstream, model, fp, account, t_start, effort=effort,
+                session=session_id, request_messages=forwarded.get("messages"),
+                realm=req_realm)
 
     def _chat_stream_response(self, upstream, model, fp, account, t_start, effort=None,
-                              reopen=None, headers_sent=False, retried=False):
+                              reopen=None, headers_sent=False, retried=False,
+                              session=None, request_messages=None, realm=None):
             if not headers_sent:
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -22772,6 +22906,9 @@ class Handler(BaseHTTPRequestHandler):
             last_usage = None
             first_ms = None
             streamed_text = []
+            # 与 streamed_text 分开留一份「正文」：前者含 reasoning_content，
+            # 会话记录只想要模型真正说给用户的输出。
+            answer_parts = []
             leak_filter = LeakedToolCallStreamFilter()
             synthesized_calls = False
             pending_finish = None
@@ -22811,6 +22948,7 @@ class Handler(BaseHTTPRequestHandler):
                 for action in actions:
                     if action[0] == "text":
                         if action[1]:
+                            answer_parts.append(action[1])
                             write_chunk(chat_text_chunk(model, action[1], chunk_id=stream_chunk_id))
                     else:
                         synthesized_calls = True
@@ -22931,7 +23069,9 @@ class Handler(BaseHTTPRequestHandler):
                             return self._chat_stream_response(
                                 new_upstream, model, fp, new_account, t_start,
                                 effort=new_effort, reopen=None,
-                                headers_sent=True, retried=True)
+                                headers_sent=True, retried=True,
+                                session=session, request_messages=request_messages,
+                                realm=realm)
                         finally:
                             try:
                                 new_upstream.close()
@@ -22982,9 +23122,15 @@ class Handler(BaseHTTPRequestHandler):
                              elapsed_ms=wall, ttft_ms=first_ms,
                              gen_ms=(wall - first_ms) if first_ms is not None else None,
                              fp=fp, account=account.uid, key=self._key_id(), effort=effort)
+                record_session_turn(upstream, model, last_usage,
+                                    "".join(answer_parts), session=session,
+                                    request_messages=request_messages, stream=True,
+                                    account=account.uid, key=self._key_id(),
+                                    realm=realm)
             return
 
-    def _chat_nonstream_response(self, upstream, model, fp, account, t_start, effort=None):
+    def _chat_nonstream_response(self, upstream, model, fp, account, t_start, effort=None,
+                                 session=None, request_messages=None, realm=None):
         egress_on = wb_settings.egress_backoff_enabled(ACCOUNTS_DIR)
         egress_key = None
         if egress_on:
@@ -23008,6 +23154,12 @@ class Handler(BaseHTTPRequestHandler):
                      elapsed_ms=wall, ttft_ms=first_ms,
                      gen_ms=(wall - first_ms) if first_ms is not None else None,
                      fp=fp, account=account.uid, key=self._key_id(), effort=effort)
+        message = ((result.get("choices") or [{}])[0].get("message") or {})
+        record_session_turn(upstream, model, result.get("usage"),
+                            wb_session_log.content_text(message.get("content")),
+                            session=session, request_messages=request_messages,
+                            stream=False, account=account.uid, key=self._key_id(),
+                            realm=realm)
         return self._json(200, result)
 
 # ---------------------------------------------------------------------------
@@ -23193,6 +23345,15 @@ def _bootstrap_runtime(args):
     # 不建文件、不改日志路径。
     LOG_STORE = wb_logstore.LogStore(os.path.join(USAGE_DIR, "logs.sqlite3"))
     apply_log_db_settings()
+    # 会话消息记录（默认关闭）：启动时按保留天数清一次历史正文。放在后台线程，
+    # 不拖慢监听；关闭或无保留上限时 boot() 直接返回。
+    try:
+        wb_session_log.boot(
+            USAGE_DIR,
+            wb_settings.session_log_retention_days(ACCOUNTS_DIR),
+            log)
+    except Exception as exc:
+        log("session log boot failed: %s" % exc)
     # LAN mode must not ship a known key: the gateway spends the account's own
     # upstream quota, so a guessable default lets anyone on the network drain
     # it. Generate one on first use, persist it, and reuse it afterwards.
