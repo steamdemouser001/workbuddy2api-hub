@@ -44,10 +44,18 @@ jobs:
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.ref || github.ref }}
 
+      # workflow_dispatch 的 ref 输入默认是 main：调用方没显式传 inputs.ref
+      # 时，Checkout 拿的是 main，而 github.sha 仍是被 dispatch 那个分支的
+      # 尖端，两者可能不是同一个提交。镜像 tag 与产物名一律以 checkout 后的
+      # HEAD 为准，避免出现「标签是分支 sha、内容是 main」的错位产物。
+      - name: Resolve checked-out commit
+        id: source
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       - name: Build image
         run: |
           set -euo pipefail
-          IMAGE="wb-proxy:sha-${GITHUB_SHA}"
+          IMAGE="wb-proxy:sha-${{ steps.source.outputs.sha }}"
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
           docker build -t "$IMAGE" .
           docker image inspect "$IMAGE" --format 'image id: {{.Id}}  size: {{.Size}} bytes'
@@ -56,7 +64,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          OUT="dist/wb-proxy-image-${GITHUB_SHA}.tar.gz"
+          OUT="dist/wb-proxy-image-${{ steps.source.outputs.sha }}.tar.gz"
           docker save "$IMAGE" | gzip -9 > "$OUT"
           (cd dist && sha256sum "$(basename "$OUT")" > SHA256SUMS.txt)
           ls -lh dist
@@ -65,7 +73,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: wb-proxy-image-${{ github.sha }}
+          name: wb-proxy-image-${{ steps.source.outputs.sha }}
           path: dist/
           compression-level: 0          # 已经 gzip 过，别再压一次
           retention-days: 14
@@ -77,12 +85,12 @@ jobs:
             echo "### build-image"
             echo ""
             echo "- source ref: \`${{ github.event_name == 'workflow_dispatch' && github.event.inputs.ref || github.ref }}\`"
-            echo "- commit: \`${{ github.sha }}\`"
-            echo "- image tag inside tar: \`wb-proxy:sha-${{ github.sha }}\`"
-            echo "- artifact: \`wb-proxy-image-${{ github.sha }}\`"
+            echo "- commit: \`${{ steps.source.outputs.sha }}\`"
+            echo "- image tag inside tar: \`wb-proxy:sha-${{ steps.source.outputs.sha }}\`"
+            echo "- artifact: \`wb-proxy-image-${{ steps.source.outputs.sha }}\`"
             echo ""
             echo "下载后在服务器上执行："
             echo '```bash'
-            echo "gunzip -c wb-proxy-image-${{ github.sha }}.tar.gz | docker load"
+            echo "gunzip -c wb-proxy-image-${{ steps.source.outputs.sha }}.tar.gz | docker load"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
