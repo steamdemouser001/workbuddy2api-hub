@@ -121,6 +121,7 @@ class Scheduler:
         self._thread = None
         self._probe_thread = None
         self._scan_thread = None
+        self._rotation_thread = None
         self.last_run_time = None
         self.next_run_time = None
         self.logs = []
@@ -211,6 +212,9 @@ class Scheduler:
             # 模型额度定时主动查询：同样不受 enabled 影响——它是「哪些配额线
             # 已经打满」的唯一主动信息源，跟签到/保活不是一回事。
             self._run_quota_scans()
+            # 临期账号轮换：同样按自己的周期到点执行，不受签到/保活开关影响。
+            # 它只改派发名单（以及被选中账号的 LLM 开关），与任务开关无关。
+            self._run_expiry_rotation()
             self._stop_event.wait(self._next_wait())
 
     def _run_window_probes(self):
@@ -248,6 +252,25 @@ class Scheduler:
             wb_quota_scan.run_due(self.pool, self.log)
         except Exception as exc:
             self.log(f"额度查询异常: {exc}")
+
+    def _run_expiry_rotation(self):
+        """到点的临期账号轮换。
+
+        一轮可能要刷新几个账号的积分快照（网络动作），所以放独立线程；
+        wb_expiry_rotation 自带防重入，重叠启动直接返回当前状态。
+        """
+        if self._rotation_thread and self._rotation_thread.is_alive():
+            return
+        self._rotation_thread = threading.Thread(
+            target=self._rotation_worker, daemon=True)
+        self._rotation_thread.start()
+
+    def _rotation_worker(self):
+        try:
+            import wb_expiry_rotation
+            wb_expiry_rotation.run_due(self.pool, self.log)
+        except Exception as exc:
+            self.log(f"临期账号轮换异常: {exc}")
 
     def _next_wait(self):
         """下一轮巡检的等待时间：常规 30 秒，有窗口即将到点时提前醒来。
