@@ -13,7 +13,6 @@
 """
 
 import base64
-import binascii
 import concurrent.futures
 import copy
 import hashlib
@@ -513,7 +512,7 @@ def parse_uris(text):
     if "://" not in blob[:2000]:
         try:
             body = _b64(blob).decode("utf-8", "replace")
-        except (binascii.Error, ValueError):
+        except Exception:
             return []
     out, seen, names = [], set(), {}
     for line in body.splitlines():
