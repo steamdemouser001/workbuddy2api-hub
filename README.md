@@ -176,7 +176,7 @@ python tests/run_all.py            # 全部套件
 python tests/run_all.py realm      # 只跑名字里含 realm 的
 ```
 
-- 234 个套件：175 个 Python + 59 个 JS；JS 需要 PATH 上有 `node`，缺失时会跳过并提示。
+- 232 个套件：173 个 Python + 59 个 JS；JS 需要 PATH 上有 `node`，缺失时会跳过并提示。
 - `tests/_mobile_check.py` 是独立的 Playwright 手机/桌面布局检查器（需自行安装 Playwright），按需手动运行，不在上面的套件集里。
 - CI（`.github/workflows/tests.yml`）跑同一条命令：Ubuntu 上 python 3.9 与 3.12（3.9 是本项目声称的最低版本），Windows 上 python 3.12；推送 `v*` tag 时额外断言 **tag == 源码版本**（`-ci` 演练 tag 豁免）。
 
@@ -482,6 +482,7 @@ export ANTHROPIC_API_KEY="你在看板设置中添加并绑定的API_Key"
 ## 六、版本更新记录 (Changelog)
 
 <!-- 发版时：把下面的 Unreleased 段落整理成新版本号（## vX.Y.Z），整体移入 docs/CHANGELOG.md 顶部 -->
+- **内置 mihomo 代理与 Mihomo 管理页**：取消「账号代理槽」，账号改为直接分配到订阅节点；新增顶部「Mihomo」页签（运行状态与开关、订阅管理、节点测速与筛选、账号分配、运行日志）。网关托管内置 mihomo 子进程：Docker 镜像多阶段拷入官方二进制，配置与订阅缓存落在 `accounts/mihomo/`；支持 Clash YAML（`proxy-providers`）与 V2Ray base64 订阅、定时刷新、`mihomo -t` 预检与失败回滚；账号出口按节点分配解析到本地监听端口（默认 17901 起）。`wb_settings` 代理槽存储、`/proxy/*` 接口、面板槽位 UI 及对应测试已移除。新增 `wb_mihomo.py`、`tests/_test_mihomo.py`、`tests/_test_mihomo_ui.js`，套件计数更新为 232（173 Python + 59 JS）。默认关闭，开启后生效。 / **Built-in mihomo proxy and Mihomo page**: the account proxy-slot feature is removed and accounts are assigned directly to subscription nodes. A new top-level Mihomo tab covers status/toggle, subscriptions, node latency/filtering, account assignment and logs. The gateway supervises a built-in mihomo child process: the Docker image copies the official binary in a multi-stage build, config and subscription cache live under `accounts/mihomo/`, and Clash YAML (proxy-providers) plus V2Ray base64 subscriptions are supported with scheduled refresh, `mihomo -t` validation and rollback on failure. Account exits resolve from node assignments to local listener ports (17901+). Proxy-slot storage in `wb_settings`, the `/proxy/*` endpoints, slot UI and their tests are gone. Added `wb_mihomo.py`, `tests/_test_mihomo.py` and `tests/_test_mihomo_ui.js`; suite count is now 232 (173 Python + 59 JS). Off by default; enabling it activates the built-in proxy.
 
 - **面板密码加密异常明确报错**（#658）：解释器缺少 `hashlib.pbkdf2_hmac` 支持时（如 Windows SAC 拦截便携运行时 DLL），不再将计算异常吞成「密码错误」返回 401，而是明确返回 500 与环境排查指引；启动自检与 `/health`、`/panel/status` 暴露 `crypto_ok` 状态并在面板提示。新增 `tests/_test_panel_crypto_unavailable.py`。
 - **v1.9.1 发布**：集成 #692 与 #693，详见 [更新记录](docs/CHANGELOG.md#v191)。

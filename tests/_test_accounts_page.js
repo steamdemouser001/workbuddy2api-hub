@@ -123,11 +123,12 @@ assert.ok(/if\(tab === 'accounts' && !_accountsSeparateTab\) tab = 'gateway';/.t
 
 /* ---- 1c. 一键切换所有出站身份 --------------------------------------- */
 
-// 按钮在账号工具栏里，紧跟「一键分配代理」
+// 代理槽已取消：工具栏不再有「一键分配代理」，按钮位于该分组开头
+assert.ok(!html.includes('一键分配代理'), '代理槽按钮应已移除');
 assert.ok(/id="btnProductAll"[^>]*onclick="cycleAllProducts\(this\)"/.test(html),
   '账号工具栏缺少「一键切换所有出站身份」按钮');
-assert.ok(/一键分配代理<\/button>\s*<button class="sec" id="btnProductAll"/.test(html),
-  '按钮应排在「一键分配代理」之后');
+assert.ok(/<div class="tb-group">\s*<button class="sec" id="btnProductAll"/.test(html),
+  '按钮应位于账号工具栏分组开头');
 // 当前身分要有个能定位的节点，不能只留一段裸文本（否则 JS 改不动它）
 assert.ok(html.includes('<span id="productAllLabel">'), '按钮上的当前身分缺少可定位节点');
 // 批量靠「不带 uid」：带上 uid 就退化成单账号切换

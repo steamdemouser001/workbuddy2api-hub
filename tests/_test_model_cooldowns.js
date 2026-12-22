@@ -170,7 +170,7 @@ const thead = dom.makeElement('thead', {querySelectorAll: {th: ths}});
 const headRow = dom.makeElement('tr');
 // 与 dashboard.html 里 account-cards 的表头逐列对齐：列数与文字决定 colKind()
 // 走登记表还是按内容推断，错一列就测不到真实列。
-['版本', '账号', '状态', '今日活动', '出口', '权重', '积分', '请求', '总 token', '缓存', '操作']
+['版本', '账号', '状态', '今日活动', '节点', '权重', '积分', '请求', '总 token', '缓存', '操作']
   .forEach(label => {
     const th = dom.makeElement('th');
     th.textContent = label;

@@ -926,10 +926,11 @@ class Account(object):
         self.added_at = data.get("addedAt") or time.time()
         self.source = str(data.get("source")
                           or (SOURCE_API_KEY if self.is_api_key else "oauth"))
-        self.proxy_slot = str(data.get("proxySlot") or "").strip()
         self.proxy_legacy = str(data.get("proxy") or "").strip()
-        # Runtime-resolved value; recomputed by AccountPool.apply_proxy_slots().
+        # Runtime-resolved value; recomputed by AccountPool.apply_mihomo_proxies().
         self.proxy = self.proxy_legacy
+        # 运行期解析出的 mihomo 节点名（不落盘）；空 = 直连或旧代理。
+        self.proxy_node = ""
         self.enabled = data.get("enabled", True)
         # Task participation is independent of API dispatch: an account can be
         # disabled for traffic but still run check-in / growth / travel / daily
@@ -1156,7 +1157,6 @@ class Account(object):
             # 静态 API Key 账号：面板据此渲染「API Key」标签并隐藏签到/任务，
             # 导入导出也靠它把账号还原成同一类型。
             "apiKey": bool(self.is_api_key),
-            "proxySlot": self.proxy_slot,
             "proxy": self.proxy_legacy,
             "enabled": self.enabled,
             "tasksEnabled": bool(self.tasks_enabled),
@@ -1248,8 +1248,8 @@ class Account(object):
             "source": self.source,
             "apiKey": bool(self.is_api_key),
             "credentialMask": self.credential_mask(),
-            "proxySlot": self.proxy_slot,
             "proxy": self.proxy,
+            "proxyNode": self.proxy_node,
             "expiresAt": exp,
             "expiresIn": "expired" if is_token_expired else (_human_delta(exp - time.time()) if exp else None),
             "tokenExpired": is_token_expired,
@@ -4146,6 +4146,7 @@ class AccountPool(object):
                     self.accounts.append(account)
             self.apply_reserve_credits()
             self.apply_expiring_window()
+            self.apply_mihomo_proxies()
             # 6004 的恢复时间跨重启有效：把还在恢复时间内的组合重新挂成模型
             # 冷却，否则重启会把它们重新放出去，直到下次撞 429 才又停。
             self.restore_model_caps()
@@ -4243,8 +4244,6 @@ class AccountPool(object):
                     account.last_checkin = existing.last_checkin
                 if not account.last_daily_chat and existing.last_daily_chat:
                     account.last_daily_chat = existing.last_daily_chat
-                if not account.proxy_slot and existing.proxy_slot:
-                    account.proxy_slot = existing.proxy_slot
                 if not account.proxy_legacy and existing.proxy_legacy:
                     account.proxy_legacy = existing.proxy_legacy
                 account.token_expired = False
@@ -4255,7 +4254,7 @@ class AccountPool(object):
             else:
                 self.accounts.append(account)
             account.save(self.dir)
-            self.apply_proxy_slots()
+            self.apply_mihomo_proxies()
             self.apply_reserve_credits()
             self.apply_expiring_window()
             return account
@@ -4336,7 +4335,7 @@ class AccountPool(object):
             (updated if existing else added).append(uid)
 
         if added or updated:
-            self.apply_proxy_slots()
+            self.apply_mihomo_proxies()
         return {
             "added": added,
             "updated": updated,
@@ -4357,7 +4356,7 @@ class AccountPool(object):
         if enabled:
             account.clear_error()
         account.save(self.dir)
-        self.apply_proxy_slots()
+        self.apply_mihomo_proxies()
         return account.public()
 
     def set_tasks_enabled(self, uid, tasks_enabled):
@@ -4416,32 +4415,41 @@ class AccountPool(object):
             return None
         account.proxy_legacy = str(proxy or "").strip()
         account.save(self.dir)
-        self.apply_proxy_slots()
+        self.apply_mihomo_proxies()
         return account.public()
 
-    def apply_proxy_slots(self, slots=None):
-        """Re-resolve every account's runtime `proxy` from its bound slot.
+    def apply_mihomo_proxies(self, assignments=None, port_map=None, labels=None):
+        """Re-resolve every account's runtime `proxy` from its mihomo node.
 
-        `proxy_slot` is the persisted source of truth; `proxy` is a derived
-        runtime value so the many outbound call sites need no change.
+        The account -> node assignment lives in the built-in mihomo state
+        (wb_mihomo), managed from the Mihomo page; `proxy` stays a derived
+        runtime value so the many outbound call sites need no change. With the
+        built-in proxy off (or its binary missing) accounts fall back to their
+        legacy per-account proxy, or direct.
         """
-        import wb_settings
-
-        if slots is None:
-            slots = wb_settings.proxy_slots(self.dir)
-        by_id = {entry["id"]: entry for entry in slots if entry.get("enabled")}
+        if assignments is None:
+            import wb_mihomo
+            assignments, port_map, labels = wb_mihomo.runtime_proxy_map(self.dir)
+        assignments = assignments or {}
+        port_map = port_map or {}
+        labels = labels or {}
         with self._lock:
             for account in self.accounts:
-                slot = by_id.get(account.proxy_slot)
-                if slot:
-                    account.proxy = slot["url"]
+                node_key = assignments.get(account.uid) or ""
+                port = port_map.get(node_key) if node_key else None
+                if port:
+                    account.proxy = "http://127.0.0.1:%d" % int(port)
+                    account.proxy_node = (labels.get(node_key)
+                                          or node_key.partition("::")[2]
+                                          or node_key)
                 else:
                     account.proxy = account.proxy_legacy
+                    account.proxy_node = ""
 
     def apply_reserve_credits(self, values=None, free_models=None):
         """Re-resolve the low-credit guard for every account.
 
-        Same shape as apply_proxy_slots(): settings.json is the source of
+        Same shape as apply_mihomo_proxies(): settings.json is the source of
         truth and the per-account value is derived here, so the request path
         needs no extra settings lookup. `values` is the guard resolved per
         realm ({"global": g, "intl": ..., "cn": ...}); each account picks its
@@ -4611,21 +4619,6 @@ class AccountPool(object):
                              "cleared" % (str(account.uid)[:8], mid))
         return values
 
-    def set_proxy_slot(self, uid, slot_id):
-        account = self.get(uid)
-        if account is None:
-            return None
-        slot_id = str(slot_id or "").strip()
-        account.proxy_slot = slot_id
-        if not slot_id:
-            # Selecting "direct" must mean direct. A stale legacy URL left in
-            # place kept routing traffic through it, so the panel showed
-            # direct while the account was still proxied.
-            account.proxy_legacy = ""
-        account.save(self.dir)
-        self.apply_proxy_slots()
-        return account.public()
-
     def set_all_enabled(self, enabled, realm=None):
         """Bulk-switch LLM dispatch; task participation is left untouched."""
         with self._lock:
@@ -4635,7 +4628,7 @@ class AccountPool(object):
                 if enabled:
                     account.clear_error()
                 account.save(self.dir)
-        self.apply_proxy_slots()
+        self.apply_mihomo_proxies()
 
     def set_all_tasks_enabled(self, tasks_enabled, realm=None):
         """Bulk-switch task participation without touching LLM dispatch."""

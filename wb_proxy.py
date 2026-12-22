@@ -71,8 +71,8 @@ import wb_activity
 import wb_atrest
 import wb_catalog
 import wb_egress
-import wb_ipintel
 import wb_logstore
+import wb_mihomo
 import wb_pricing
 import wb_settings
 import wb_webprompts
@@ -5940,6 +5940,7 @@ def recent_usage(limit=100, realm=None, page=1):
         "rows": page_rows
     }
 POOL = None
+MIHOMO = None
 
 # Pinned-account routes (/u/<ref>/v1/...): the handler strips the prefix and
 # resolves the ref before dispatching. One thread serves one connection at a
@@ -6354,100 +6355,19 @@ def _both(tasks_fn, summary_fn, account):
 
 
 
-PROXY_DISCOVER_HOST = os.environ.get("WB_PROXY_DISCOVER_HOST") or "cli-proxy-mihomo"
-
-
-def _proxy_port_range():
-    raw = os.environ.get("WB_PROXY_DISCOVER_PORTS") or "17901-17910"
-    if "-" in raw:
-        lo, _, hi = raw.partition("-")
-        if lo.strip().isdigit() and hi.strip().isdigit():
-            return range(int(lo), int(hi) + 1)
-    if raw.strip().isdigit():
-        return [int(raw)]
-    return range(17901, 17911)
-
-
-def probe_proxy_exit(proxy_url, timeout=12):
-    """Return (exit_ip, error) for one proxy URL."""
-    try:
-        opener = wb_accounts.opener_for_proxy(proxy_url)
-        if opener is None:
-            return "", "empty proxy url"
-        req = urllib.request.Request("https://api.ipify.org", method="GET")
-        with opener.open(req, timeout=timeout) as resp:
-            return resp.read().decode("utf-8", "replace").strip(), ""
-    except Exception as exc:
-        return "", str(exc)[:160]
-
-
-def probe_proxy_intel(proxy_url, timeout=12):
-    """Probe one proxy: its exit IP, and where and what that exit is.
-
-    Both steps live here so the discovery list, the per-slot test and the stored
-    slot all describe an exit the same way. `latency_ms` covers the proxy probe
-    only - the lookup goes out directly and would otherwise inflate it.
-    """
-    started = time.time()
-    exit_ip, error = probe_proxy_exit(proxy_url, timeout=timeout)
-    latency_ms = int((time.time() - started) * 1000)
-    intel = wb_ipintel.lookup(exit_ip) if exit_ip else wb_ipintel.empty()
-    # Two steps, two outcomes. `ok` covers the proxy probe only: the lookup is a
-    # separate third-party call that fails on its own (blocked, timeout, 429, a
-    # reply without a status). Callers that already know an exit need to tell
-    # "the lookup did not answer" from "the lookup answered with nothing", or a
-    # blip at the geo service would erase what the last good probe learned.
-    intel_ok = any(str(intel.get(field) or "").strip() for field in wb_ipintel.FIELDS)
-    return {
-        "ok": not error,
-        "exit_ip": exit_ip,
-        "latency_ms": latency_ms,
-        "error": error,
-        "intel_ok": intel_ok,
-        "country": intel["country"],
-        "country_code": intel["country_code"],
-        "ip_type": intel["ip_type"],
-        "isp": intel["isp"],
-        "asn": intel["asn"],
-    }
-
-
-def discover_proxy_slots():
-    """Probe the configured mihomo host/ports and report reachable exits."""
-    out = []
-    for port in _proxy_port_range():
-        url = "http://%s:%d" % (PROXY_DISCOVER_HOST, port)
-        probe = probe_proxy_intel(url)
-        probe["url"] = url
-        probe["reachable"] = probe["ok"]
-        out.append(probe)
-    return out
-
-
-def slot_label(entry):
-    """What to call a slot: the operator's name, else its exit, else its id."""
-    name = str((entry or {}).get("name") or "").strip()
-    if name:
-        return name
-    auto = wb_ipintel.slot_name(entry.get("country"), entry.get("ip_type"))
-    return auto or str((entry or {}).get("id") or "")
-
-
-def proxy_slots_view():
-    """Proxy slots plus how many enabled accounts are bound to each."""
-    counts = {}
-    if POOL:
-        for account in POOL.accounts:
-            slot_id = account.proxy_slot
-            if slot_id and account.enabled:
-                counts[slot_id] = counts.get(slot_id, 0) + 1
-    out = []
-    for entry in wb_settings.proxy_slots(ACCOUNTS_DIR):
-        item = dict(entry)
-        item["bound"] = counts.get(entry["id"], 0)
-        item["label"] = slot_label(entry)
-        out.append(item)
-    return out
+def mihomo_status_view():
+    """Panel view of the built-in mihomo manager (see wb_mihomo.Manager.view)."""
+    if MIHOMO is None:
+        return {
+            "enabled": False, "running": False, "pid": 0, "api_ok": False,
+            "version": "", "binary": {"found": False, "path": ""},
+            "subscriptions": [], "nodes": [], "assignments": {},
+            "accounts": [], "port_base": wb_mihomo.PORT_BASE_DEFAULT,
+            "port_count": wb_mihomo.PORT_COUNT_DEFAULT,
+            "api_port": wb_mihomo.API_PORT_DEFAULT,
+            "log_path": "", "config_path": "",
+        }
+    return MIHOMO.view(POOL)
 
 
 _byacct_cache = {"at": 0.0, "data": None}
@@ -19022,12 +18942,18 @@ class Handler(BaseHTTPRequestHandler):
             return self._get_updates()
         if path == "/updates/backups":
             return self._get_update_backups()
-        if path == "/proxy/slots":
+        if path == "/mihomo/status":
             if not self._panel_ok():
                 return self._error(
                     401, "panel password required", "invalid_request_error"
                 )
-            return self._json(200, {"slots": proxy_slots_view()})
+            return self._json(200, mihomo_status_view())
+        if path == "/mihomo/logs":
+            if not self._panel_ok():
+                return self._error(
+                    401, "panel password required", "invalid_request_error"
+                )
+            return self._json(200, {"log": wb_mihomo.log_tail(ACCOUNTS_DIR)})
         if path == "/logs":
             return self._get_logs(query)
         if path == "/logs/export":
@@ -19086,6 +19012,11 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             try:
                 flush_log_channel(0.5)   # 已入队的行尽力落盘，卡住也不拖延退出
+            except Exception:
+                pass
+            try:
+                if MIHOMO is not None:
+                    MIHOMO.shutdown()
             except Exception:
                 pass
             os._exit(0)
@@ -20454,81 +20385,64 @@ class Handler(BaseHTTPRequestHandler):
         reply.update(runtime_settings_view())
         return self._json(200, reply)
 
-    def _handle_proxy_slots(self, path, payload):
-        """Proxy-slot management (panel-authenticated)."""
-        if path == "/proxy/slots":
-            return self._json(200, {"slots": proxy_slots_view()})
-        if path == "/proxy/slots/save":
-            raw = payload.get("slots")
-            if not isinstance(raw, list):
-                return self._error(400, "slots must be a list", "invalid_request_error")
-            cleaned = []
-            for item in raw:
-                if not isinstance(item, dict):
-                    continue
-                # Normalized by the same helper the store uses, so the probed
-                # exit fields the panel echoes back survive a save instead of
-                # being dropped by a second, hand-written field list here.
-                entry = wb_settings._clean_slot_entry(item)
-                if entry is not None:
-                    cleaned.append(entry)
-            saved = wb_settings.set_proxy_slots(ACCOUNTS_DIR, cleaned)
+    def _handle_mihomo(self, path, payload):
+        """Built-in mihomo management (panel-authenticated)."""
+        if MIHOMO is None:
+            return self._error(503, "mihomo manager not ready")
+        if path == "/mihomo/save":
+            ok, err = MIHOMO.save_settings(payload)
+            if not ok:
+                return self._error(400, err, "invalid_request_error")
             if POOL:
-                # A slot may have been removed: unbind anyone still naming it
-                # before recomputing, so a stale id cannot survive.
-                dropped = wb_settings.drop_missing_bindings(POOL, saved)
-                POOL.apply_proxy_slots(saved)
-                if dropped:
-                    log("proxy slots: unbound %d account(s) from removed slots"
-                        % dropped)
-            log("proxy slots saved: %d slot(s)" % len(saved))
-            return self._json(200, {"slots": proxy_slots_view()})
-        if path == "/proxy/slots/test":
-            slot_id = str(payload.get("id") or "").strip()
-            slot = wb_settings.find_proxy_slot(ACCOUNTS_DIR, slot_id)
-            if slot is None:
-                return self._error(404, "no such proxy slot")
-            probe = probe_proxy_intel(slot["url"])
-            reply = dict(probe)
-            reply["id"] = slot_id
-            reply["slot"] = None
-            if probe["ok"]:
-                # Remember what the exit turned out to be, so the panel shows it
-                # without probing again. `ok` covers the IP probe only: when the
-                # geo lookup came back with nothing, the exit info already stored
-                # is kept rather than overwritten with blanks - a blip at the
-                # lookup must not lose what the last good probe learned.
-                updated_fields = {
-                    "ip": probe["exit_ip"],
-                    "probed_at": int(time.time()),
-                }
-                if probe.get("intel_ok"):
-                    updated_fields.update({
-                        "country": probe["country"],
-                        "country_code": probe["country_code"],
-                        "ip_type": probe["ip_type"],
-                        "isp": probe["isp"],
-                        "asn": probe["asn"],
-                    })
-                else:
-                    log("proxy slots: %s probed %s but the geo lookup returned "
-                        "nothing; keeping the exit info already stored"
-                        % (slot_id, probe["exit_ip"] or "-"))
-                # The name is deliberately left alone. An empty name is how the
-                # store marks a slot as auto-named ("label this slot by its
-                # exit"), and slot_label() derives that label from the country
-                # and kind it shows - writing the derived text into the name
-                # would freeze it to the exit it happened to have at the time.
-                updated = wb_settings.update_proxy_slot(
-                    ACCOUNTS_DIR,
-                    slot_id,
-                    updated_fields,
-                )
-                reply["slot"] = updated
-                reply["name"] = (updated or {}).get("name", "")
+                POOL.apply_mihomo_proxies()
+            return self._json(200, mihomo_status_view())
+        if path == "/mihomo/assign":
+            if isinstance(payload.get("assignments"), dict):
+                mapping = payload.get("assignments")
+            elif "uid" in payload:
+                mapping = {payload.get("uid"): payload.get("node") or ""}
+            else:
+                return self._error(
+                    400, "assignments or uid required", "invalid_request_error")
+            ok, err = MIHOMO.assign(mapping)
+            if not ok:
+                return self._error(400, err, "invalid_request_error")
+            if POOL:
+                POOL.apply_mihomo_proxies()
+            return self._json(200, mihomo_status_view())
+        if path == "/mihomo/subscriptions/update":
+            sub_id = str(payload.get("id") or "").strip() or None
+            ok, err = MIHOMO.update_subscriptions(sub_id)
+            if POOL:
+                POOL.apply_mihomo_proxies()
+            reply = mihomo_status_view()
+            if not ok:
+                reply["error"] = err or reply.get("error") or ""
             return self._json(200, reply)
-        if path == "/proxy/discover":
-            return self._json(200, {"candidates": discover_proxy_slots()})
+        if path == "/mihomo/test":
+            node = payload.get("node")
+            if node is not None and not isinstance(node, str):
+                return self._error(
+                    400, "node must be a string", "invalid_request_error")
+            ok, err, results = MIHOMO.test_nodes(node if node else None)
+            if not ok:
+                return self._error(400, err, "invalid_request_error")
+            return self._json(200, {"results": results,
+                                    "status": mihomo_status_view()})
+        if path == "/mihomo/reload":
+            ok, err = MIHOMO.reload_from_state()
+            if not ok:
+                return self._error(400, err, "invalid_request_error")
+            if POOL:
+                POOL.apply_mihomo_proxies()
+            return self._json(200, mihomo_status_view())
+        if path == "/mihomo/restart":
+            ok, err = MIHOMO.restart_service()
+            if not ok:
+                return self._error(400, err, "invalid_request_error")
+            if POOL:
+                POOL.apply_mihomo_proxies()
+            return self._json(200, mihomo_status_view())
         return self._error(404, "not found", "invalid_request_error")
 
     # ---- one-click agent integration (wb_agents) ----
@@ -21648,12 +21562,6 @@ class Handler(BaseHTTPRequestHandler):
         # Each field is applied on its own so a caller can change one thing
         # without restating the others; at least one must be present.
         updated = None
-        if "proxySlot" in payload:
-            updated = POOL.set_proxy_slot(uid, payload.get("proxySlot"))
-            if updated is None:
-                return self._error(404, "no such account")
-            log("account %s proxy slot set to %s"
-                % (uid[:8], updated.get("proxySlot") or "(direct)"))
         if "proxy" in payload:
             updated = POOL.set_proxy(uid, payload.get("proxy"))
             if updated is None:
@@ -21702,7 +21610,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(
                 400,
                 "nothing to update: pass 'enabled', 'tasksEnabled', 'proxy', "
-                "'proxySlot', 'weight' or 'note'"
+                "'weight' or 'note'"
             )
         return self._json_panel(200, {"account": updated})
 
@@ -21730,6 +21638,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(400, "uid required")
         removed = POOL.remove(uid)
         log("account %s deleted" % uid[:8])
+        if removed and MIHOMO is not None:
+            state = wb_mihomo.load_state(ACCOUNTS_DIR)
+            if uid in (state.get("assignments") or {}):
+                ok, err = MIHOMO.assign({uid: ""})
+                if not ok:
+                    log("mihomo: failed to drop assignment of deleted account: %s" % err)
+                else:
+                    POOL.apply_mihomo_proxies()
         return self._json_panel(200, {"deleted": removed, "accounts": account_views()})
 
     def _route_accounts_add_api_key(self, payload):
@@ -22471,7 +22387,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self._panel_ok():
                 return self._error(401, "panel password required", "invalid_request_error")
             return self._route_quota_scan_run()
-        if path.startswith("/proxy/"):
+        if path.startswith("/mihomo/"):
             if not self._panel_ok():
                 return self._error(
                     401, "panel password required", "invalid_request_error"
@@ -22479,7 +22395,7 @@ class Handler(BaseHTTPRequestHandler):
             payload = self._payload_or_error()
             if payload is None:
                 return
-            return self._handle_proxy_slots(path, payload)
+            return self._handle_mihomo(path, payload)
         if path in ("/agents/apply", "/agents/restore",
                     "/agents/model-selection"):
             if not self._panel_ok():
@@ -23170,7 +23086,10 @@ def _bootstrap_runtime(args):
         log("panel      : password is still the default 'admin' - change it in the panel")
     POOL = wb_accounts.AccountPool(ACCOUNTS_DIR, log=log)
     POOL.load()
-    POOL.apply_proxy_slots()
+    global MIHOMO
+    MIHOMO = wb_mihomo.Manager(ACCOUNTS_DIR, log=log)
+    MIHOMO.bootstrap()
+    POOL.apply_mihomo_proxies()
     apply_reserve_credits()
     # WB_MAX_CONCURRENT_CHAT=auto: size the chat ceiling from the pool that was
     # just loaded. Runs before the listener exists, so no request can hold a
@@ -23369,6 +23288,11 @@ def _serve_forever(args):
     except KeyboardInterrupt:
         log("bye")
     finally:
+        try:
+            if MIHOMO is not None:
+                MIHOMO.shutdown()
+        except Exception:
+            pass
         try:
             server.server_close()
         except Exception:
