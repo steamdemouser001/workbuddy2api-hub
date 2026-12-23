@@ -1,8 +1,7 @@
 # WorkBuddy Multi-Account Reverse Proxy Gateway
 #
-# 内置 mihomo：从官方镜像取静态二进制，网关以子进程方式托管，无需额外 sidecar。
-FROM metacubex/mihomo:latest AS mihomo
-
+# mihomo 作为独立 Docker 服务运行（见 docker-compose.yml），本镜像不再内置
+# mihomo 二进制；网关通过 REST API 与共享配置目录对接它。
 FROM python:3.11-alpine
 
 # Set environment
@@ -12,10 +11,6 @@ WORKDIR /app
 
 # Alpine timezone & certs
 RUN apk add --no-cache tzdata ca-certificates &&     cp /usr/share/zoneinfo/${TZ} /etc/localtime &&     echo "${TZ}" > /etc/timezone
-
-# Built-in mihomo binary (subscriptions are fetched and managed by the gateway).
-COPY --from=mihomo /mihomo /usr/local/bin/mihomo
-RUN chmod +x /usr/local/bin/mihomo
 
 # Copy application files (Zero external pip dependencies needed)
 COPY wb_*.py dashboard.html ./

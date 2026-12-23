@@ -21,10 +21,29 @@ services:
       # 留空则启动时自动生成高强度 API Key 写入 ./accounts/settings.json 并打印在启动日志中
       # - API_KEY=your_secret_key
       - TZ=Asia/Shanghai
+      # 独立 mihomo 服务的控制接口与共享配置目录（与下方 mihomo 服务的挂载对应）
+      - WB_MIHOMO_API_URL=http://mihomo:19091
+      - WB_MIHOMO_SHARED_DIR=/app/mihomo
     volumes:
       # 持久化数据目录：升级与重建容器时绝不丢失配置与用量
       - ./accounts:/app/accounts
       - ./usage:/app/usage
+      # 与独立 mihomo 服务共享的配置目录：网关读取 config.yaml 并写入 wb-runtime.yaml
+      - ./mihomo:/app/mihomo
+
+  # 独立 mihomo 代理服务：订阅与基础配置由 ./mihomo/config.yaml 自己维护
+  # （需包含 external-controller: 0.0.0.0:19091 与 secret）。
+  # 网关只通过 REST API 实时读取节点，并把账号路由配置写入共享目录后重载。
+  mihomo:
+    image: metacubex/mihomo:latest
+    container_name: wb-mihomo
+    restart: unless-stopped
+    command: ["-d", "/root/.config/mihomo"]
+    ports:
+      # 仅本机回环暴露控制接口，便于调试；容器间通过 mihomo:19091 访问
+      - "127.0.0.1:19091:19091"
+    volumes:
+      - ./mihomo:/root/.config/mihomo
 
   # 可选：Watchtower 自动静默更新服务（取消注释即可开启）
   # 每天自动检查镜像更新，拉取新版本并优雅重启 wb-proxy

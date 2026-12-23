@@ -2844,97 +2844,80 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     '轮换中': 'Rotating',
     '国际': 'Global',
     '国内': 'China',
-    'Mihomo 代理': 'Mihomo proxy',
-    '内置 mihomo 与订阅节点管理：拉取订阅、测速节点，并把每个账号分配到任意节点。': 'Built-in mihomo and subscription node management: fetch subscriptions, test node latency, and assign any account to any node.',
-    '运行状态': 'Status',
-    '内置 mihomo 作为网关子进程运行；账号的出口由下方「账号分配」决定。': 'The built-in mihomo runs as a child process of the gateway; each account exit is decided by Account assignment below.',
-    '启用内置 mihomo': 'Enable built-in mihomo',
-    '重载配置': 'Reload config',
-    '重启 Mihomo': 'Restart Mihomo',
-    '刷新': 'Refresh',
-    '订阅管理': 'Subscriptions',
-    '支持 Clash YAML 与 V2Ray base64 订阅链接；保存后立即拉取，按刷新间隔自动更新。': 'Supports Clash YAML and V2Ray base64 subscription links; saving fetches immediately and auto-updates at the refresh interval.',
-    '+ 添加订阅': '+ Add subscription',
-    '保存订阅': 'Save subscriptions',
-    '节点': 'Node',
-    '延迟通过 mihomo 实测上游；出口信息在节点被账号使用后测试得到。': 'Latency is measured through mihomo against the upstream; exit info is probed once an account uses the node.',
-    '搜索节点...': 'Search nodes...',
-    '全部订阅': 'All subscriptions',
-    '测试全部': 'Test all',
-    '账号分配': 'Account assignment',
-    '每个账号可任意分配到一个订阅节点；选择「直连」即不使用代理。停用账号保留分配但不参与派单。': 'Any account can be assigned to any subscription node; pick Direct to disable the proxy. Disabled accounts keep their assignment but take no traffic.',
-    '全部直连': 'All direct',
-    '运行日志': 'Run log',
-    'mihomo 进程日志（最近 200 行）。': 'mihomo process log (last 200 lines).',
-    '刷新日志': 'Refresh logs',
-    '（尚未加载）': '(not loaded yet)',
-    '直连': 'Direct',
-    '节点：': 'Node: ',
-    '（在 Mihomo 页分配）': ' (assign on the Mihomo page)',
-    '未保存': 'unsaved',
-    '已启动 · API 未就绪': 'Started · API not ready',
-    '已启用但未运行': 'Enabled but not running',
-    '版本 ': 'Version ',
-    '节点 ': 'Nodes ',
-    '已分配账号 ': 'Assigned accounts ',
-    '端口池 ': 'Port pool ',
-    '未找到 mihomo 可执行文件。Docker 镜像已内置；本机运行请把 mihomo 放到程序目录或设置环境变量 WB_MIHOMO_BIN。': 'mihomo executable not found. The Docker image bundles it; for local runs put mihomo beside the app or set WB_MIHOMO_BIN.',
-    '可执行文件：': 'Binary: ',
-    ' · 配置：': ' · config: ',
-    '还没有订阅。点击「+ 添加订阅」填写机场订阅链接。': 'No subscriptions yet. Click + Add subscription and paste the provider subscription URL.',
-    '名称': 'Name',
-    '订阅地址': 'Subscription URL',
-    '刷新间隔(分)': 'Refresh (min)',
-    '状态': 'Status',
-    '操作': 'Actions',
-    '个节点': ' nodes',
-    '已拉取': 'Fetched',
-    '未拉取': 'Not fetched',
-    '更新于 ': 'Updated ',
-    '例如 机场A': 'e.g. Provider A',
-    '立即更新': 'Update now',
-    'Clash 订阅由 mihomo 解析；V2Ray 链接由网关解析为内联节点。订阅地址可能包含令牌，请勿分享面板截图。': 'Clash subscriptions are parsed by mihomo; V2Ray links are parsed into inline nodes by the gateway. Subscription URLs may contain tokens - do not share panel screenshots.',
-    '订阅已保存': 'Subscriptions saved',
-    '保存失败: ': 'Save failed: ',
-    '已启用内置 mihomo': 'Built-in mihomo enabled',
-    '已关闭内置 mihomo': 'Built-in mihomo disabled',
-    '操作失败: ': 'Action failed: ',
-    '请先保存订阅': 'Save the subscription first',
-    '更新中...': 'Updating...',
-    '订阅已更新': 'Subscription updated',
-    '更新失败: ': 'Update failed: ',
-    '配置已重载': 'Config reloaded',
-    '重载失败: ': 'Reload failed: ',
-    'Mihomo 已重启': 'Mihomo restarted',
-    '重启失败: ': 'Restart failed: ',
-    '未测': 'Untested',
-    '未探测': 'Unprobed',
-    '国家未知': 'Country unknown',
-    '还没有节点。先在上方添加并保存订阅，再点击「重载配置」。': 'No nodes yet. Add and save a subscription above, then click Reload config.',
-    '没有匹配的节点。': 'No matching nodes.',
-    '订阅': 'Subscription',
-    '类型': 'Type',
-    '延迟': 'Latency',
-    '测试': 'Test',
-    '测试中...': 'Testing...',
-    '测试失败: ': 'Test failed: ',
-    '测试完成：': 'Test finished: ',
-    ' 个节点可用': ' nodes reachable',
-    '（已失效）': ' (invalid)',
-    '还没有账号。先在「网关」页添加账号。': 'No accounts yet. Add accounts on the Gateway page first.',
-    '出口节点': 'Exit node',
-    '当前代理': 'Current proxy',
-    '停用': 'Disabled',
-    '账号改动立即生效并重载 mihomo；同一节点可分配给多个账号，共用同一个本地监听端口。': 'Account changes take effect immediately and reload mihomo; several accounts may share one node and its local listener port.',
-    '节点已分配': 'Node assigned',
-    '已切换为直连': 'Switched to direct',
-    '分配失败: ': 'Assignment failed: ',
-    '所有账号都已直连': 'All accounts are already direct',
-    ' 个账号全部切回直连？': ' accounts back to direct?',
-    '已全部切回直连': 'All accounts switched to direct',
-    '读取日志失败: ': 'Failed to read logs: ',
-    '（暂无日志）': '(no logs)',
-    '面板密码与界面语言、API Key 与出口绑定、Mihomo 与限额、价格估算、出站身份与本地网络工具。': 'Panel password and UI language, API Keys and exit binding, Mihomo and quotas, price estimation, outbound identity and local web tools.'
+    "Mihomo 代理": "Mihomo proxy",
+    "独立 mihomo 服务与账号代理管理：实时导入 mihomo 订阅节点、测速，并把每个账号分配到任意节点。": "Standalone mihomo service and account proxy management: import nodes from mihomo live, test latency, and assign any account to any node.",
+    "运行状态": "Status",
+    "mihomo 作为独立 Docker 服务运行，订阅在其配置中维护；网关通过 REST API 实时读取节点并生成账号出口。": "mihomo runs as a standalone Docker service and keeps subscriptions in its own config; the gateway reads nodes live through its REST API and builds account exits.",
+    "启用账号代理": "Enable account proxy",
+    "重载配置": "Reload config",
+    "刷新": "Refresh",
+    "节点": "Node",
+    "节点通过 mihomo REST API 实时读取；延迟通过 mihomo 实测上游，出口信息在节点被账号使用后测试得到。": "Nodes are read live from the mihomo REST API; latency is measured through mihomo against the upstream, and exit info is probed once an account uses the node.",
+    "搜索节点...": "Search nodes...",
+    "全部来源": "All sources",
+    "来源": "Source",
+    "配置内联": "Inline config",
+    "测试全部": "Test all",
+    "账号分配": "Account assignment",
+    "每个账号可任意分配到 mihomo 实时导入的节点；选择「直连」即不使用代理。停用账号保留分配但不参与派单。": "Any account can be assigned to any imported node; pick Direct to disable the proxy. Disabled accounts keep their assignment but take no traffic.",
+    "全部直连": "All direct",
+    "运行日志": "Run log",
+    "网关与 mihomo 服务交互日志（最近 200 行）。": "Gateway/mihomo interaction log (last 200 lines).",
+    "刷新日志": "Refresh logs",
+    "（尚未加载）": "(not loaded yet)",
+    "直连": "Direct",
+    "节点：": "Node: ",
+    "（在 Mihomo 页分配）": " (assign on the Mihomo page)",
+    "未知": "Unknown",
+    "运行中": "Running",
+    "已连接 · 未启用": "Connected · disabled",
+    "已启用 · 服务不可达": "Enabled · service unreachable",
+    "服务不可达": "Service unreachable",
+    "读取 Mihomo 状态失败: ": "Failed to read Mihomo status: ",
+    "版本 ": "Version ",
+    "节点 ": "Nodes ",
+    "已分配账号 ": "Assigned accounts ",
+    "端口池 ": "Port pool ",
+    "服务地址：": "Service URL: ",
+    " · 基础配置：": " · base config: ",
+    "mihomo 服务不可达；请检查独立 mihomo 容器是否运行，或 WB_MIHOMO_API_URL 是否配置正确。": "mihomo service is unreachable; check that the standalone mihomo container is running and WB_MIHOMO_API_URL is configured correctly.",
+    "已启用账号代理": "Account proxy enabled",
+    "已关闭账号代理": "Account proxy disabled",
+    "操作失败: ": "Action failed: ",
+    "配置已重载": "Config reloaded",
+    "重载失败: ": "Reload failed: ",
+    "未测": "Untested",
+    "未探测": "Unprobed",
+    "国家未知": "Country unknown",
+    "mihomo 暂无节点。请检查独立 mihomo 的配置与订阅是否已加载。": "No nodes in mihomo. Check that the standalone mihomo config and subscriptions are loaded.",
+    "没有匹配的节点。": "No matching nodes.",
+    "类型": "Type",
+    "延迟": "Latency",
+    "测试": "Test",
+    "测试中...": "Testing...",
+    "测试失败: ": "Test failed: ",
+    "测试完成：": "Test finished: ",
+    " 个节点可用": " nodes reachable",
+    "（已失效）": " (invalid)",
+    "还没有账号。先在「网关」页添加账号。": "No accounts yet. Add accounts on the Gateway page first.",
+    "出口节点": "Exit node",
+    "当前代理": "Current proxy",
+    "停用": "Disabled",
+    "启用": "Enabled",
+    "状态": "Status",
+    "操作": "Actions",
+    "名称": "Name",
+    "账号改动立即生效并重载独立 mihomo；同一节点可分配给多个账号，共用同一个出口端口。": "Account changes take effect immediately and reload the standalone mihomo; several accounts may share one node and its exit port.",
+    "「账号」列统计已绑定该节点的账号数。节点列表从独立 mihomo 实时导入；测试延迟通过 mihomo 实测，节点被账号使用时还会探测出口 IP 与归属地。": "The Accounts column counts accounts bound to the node. The node list is imported live from the standalone mihomo; latency is measured through mihomo, and exit IP/region are probed once an account uses the node.",
+    "节点已分配": "Node assigned",
+    "已切换为直连": "Switched to direct",
+    "分配失败: ": "Assignment failed: ",
+    "所有账号都已直连": "All accounts are already direct",
+    " 个账号全部切回直连？": " accounts back to direct?",
+    "已全部切回直连": "All accounts switched to direct",
+    "读取日志失败: ": "Failed to read logs: ",
+    "（暂无日志）": "(no logs)",
+    "面板密码与界面语言、API Key 与出口绑定、Mihomo 与限额、价格估算、出站身份与本地网络工具。": "Panel password and UI language, API Keys and exit binding, Mihomo and quotas, price estimation, outbound identity and local web tools.",
   };
   var HANT_PHRASES = {
     "API 等价花费": "API 等價花費",
@@ -3524,76 +3507,52 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     "备用": "備用",
     "下次": "下次",
     "Mihomo 代理": "Mihomo 代理",
-    "内置 mihomo 与订阅节点管理：拉取订阅、测速节点，并把每个账号分配到任意节点。": "內建 mihomo 與訂閱節點管理：拉取訂閱、測速節點，並把每個帳號分配到任意節點。",
+    "独立 mihomo 服务与账号代理管理：实时导入 mihomo 订阅节点、测速，并把每个账号分配到任意节点。": "獨立 mihomo 服務與帳號代理管理：即時匯入 mihomo 訂閱節點、測速，並把每個帳號分配到任意節點。",
     "运行状态": "執行狀態",
-    "内置 mihomo 作为网关子进程运行；账号的出口由下方「账号分配」决定。": "內建 mihomo 作為閘道子程序執行；帳號的出口由下方「帳號分配」決定。",
-    "启用内置 mihomo": "啟用內建 mihomo",
+    "mihomo 作为独立 Docker 服务运行，订阅在其配置中维护；网关通过 REST API 实时读取节点并生成账号出口。": "mihomo 作為獨立 Docker 服務執行，訂閱在其設定中維護；閘道透過 REST API 即時讀取節點並產生帳號出口。",
+    "启用账号代理": "啟用帳號代理",
     "重载配置": "重載設定",
-    "重启 Mihomo": "重啟 Mihomo",
     "刷新": "重新整理",
-    "订阅管理": "訂閱管理",
-    "支持 Clash YAML 与 V2Ray base64 订阅链接；保存后立即拉取，按刷新间隔自动更新。": "支援 Clash YAML 與 V2Ray base64 訂閱連結；儲存後立即拉取，按重新整理間隔自動更新。",
-    "+ 添加订阅": "+ 新增訂閱",
-    "保存订阅": "儲存訂閱",
     "节点": "節點",
-    "延迟通过 mihomo 实测上游；出口信息在节点被账号使用后测试得到。": "延遲透過 mihomo 實測上游；出口資訊在節點被帳號使用後測試得到。",
+    "节点通过 mihomo REST API 实时读取；延迟通过 mihomo 实测上游，出口信息在节点被账号使用后测试得到。": "節點透過 mihomo REST API 即時讀取；延遲透過 mihomo 實測上游，出口資訊在節點被帳號使用後測試得到。",
     "搜索节点...": "搜尋節點...",
-    "全部订阅": "全部訂閱",
+    "全部来源": "全部來源",
+    "来源": "來源",
+    "配置内联": "設定內聯",
     "测试全部": "測試全部",
     "账号分配": "帳號分配",
-    "每个账号可任意分配到一个订阅节点；选择「直连」即不使用代理。停用账号保留分配但不参与派单。": "每個帳號可任意分配到一個訂閱節點；選擇「直連」即不使用代理。停用帳號保留分配但不參與派單。",
+    "每个账号可任意分配到 mihomo 实时导入的节点；选择「直连」即不使用代理。停用账号保留分配但不参与派单。": "每個帳號可任意分配到 mihomo 即時匯入的節點；選擇「直連」即不使用代理。停用帳號保留分配但不參與派單。",
     "全部直连": "全部直連",
     "运行日志": "執行日誌",
-    "mihomo 进程日志（最近 200 行）。": "mihomo 程序日誌（最近 200 行）。",
+    "网关与 mihomo 服务交互日志（最近 200 行）。": "閘道與 mihomo 服務互動日誌（最近 200 行）。",
     "刷新日志": "重新整理日誌",
     "（尚未加载）": "（尚未載入）",
     "直连": "直連",
     "节点：": "節點：",
     "（在 Mihomo 页分配）": "（在 Mihomo 頁分配）",
-    "未保存": "未儲存",
-    "已启动 · API 未就绪": "已啟動 · API 未就緒",
-    "已启用但未运行": "已啟用但未執行",
-    "未启用": "未啟用",
+    "未知": "未知",
+    "运行中": "執行中",
+    "已连接 · 未启用": "已連線 · 未啟用",
+    "已启用 · 服务不可达": "已啟用 · 服務不可達",
+    "服务不可达": "服務不可達",
+    "读取 Mihomo 状态失败: ": "讀取 Mihomo 狀態失敗: ",
     "版本 ": "版本 ",
     "节点 ": "節點 ",
     "已分配账号 ": "已分配帳號 ",
     "端口池 ": "埠池 ",
-    "未找到 mihomo 可执行文件。Docker 镜像已内置；本机运行请把 mihomo 放到程序目录或设置环境变量 WB_MIHOMO_BIN。": "未找到 mihomo 可執行檔。Docker 映像已內建；本機執行請把 mihomo 放到程式目錄或設定環境變數 WB_MIHOMO_BIN。",
-    "可执行文件：": "可執行檔：",
-    " · 配置：": " · 設定：",
-    "还没有订阅。点击「+ 添加订阅」填写机场订阅链接。": "還沒有訂閱。點選「+ 新增訂閱」填寫機場訂閱連結。",
-    "名称": "名稱",
-    "订阅地址": "訂閱網址",
-    "启用": "啟用",
-    "刷新间隔(分)": "重新整理間隔(分)",
-    "状态": "狀態",
-    "操作": "操作",
-    "个节点": "個節點",
-    "已拉取": "已拉取",
-    "未拉取": "未拉取",
-    "更新于 ": "更新於 ",
-    "例如 机场A": "例如 機場A",
-    "立即更新": "立即更新",
-    "Clash 订阅由 mihomo 解析；V2Ray 链接由网关解析为内联节点。订阅地址可能包含令牌，请勿分享面板截图。": "Clash 訂閱由 mihomo 解析；V2Ray 連結由閘道解析為內聯節點。訂閱網址可能包含權杖，請勿分享面板截圖。",
-    "订阅已保存": "訂閱已儲存",
-    "保存失败: ": "儲存失敗: ",
-    "已启用内置 mihomo": "已啟用內建 mihomo",
-    "已关闭内置 mihomo": "已關閉內建 mihomo",
+    "服务地址：": "服務位址：",
+    " · 基础配置：": " · 基礎設定：",
+    "mihomo 服务不可达；请检查独立 mihomo 容器是否运行，或 WB_MIHOMO_API_URL 是否配置正确。": "mihomo 服務不可達；請檢查獨立 mihomo 容器是否執行，或 WB_MIHOMO_API_URL 是否設定正確。",
+    "已启用账号代理": "已啟用帳號代理",
+    "已关闭账号代理": "已關閉帳號代理",
     "操作失败: ": "操作失敗: ",
-    "请先保存订阅": "請先儲存訂閱",
-    "更新中...": "更新中...",
-    "订阅已更新": "訂閱已更新",
-    "更新失败: ": "更新失敗: ",
     "配置已重载": "設定已重載",
     "重载失败: ": "重載失敗: ",
-    "Mihomo 已重启": "Mihomo 已重啟",
-    "重启失败: ": "重啟失敗: ",
     "未测": "未測",
     "未探测": "未探測",
     "国家未知": "國家未知",
-    "还没有节点。先在上方添加并保存订阅，再点击「重载配置」。": "還沒有節點。先在上方新增並儲存訂閱，再點選「重載設定」。",
+    "mihomo 暂无节点。请检查独立 mihomo 的配置与订阅是否已加载。": "mihomo 暫無節點。請檢查獨立 mihomo 的設定與訂閱是否已載入。",
     "没有匹配的节点。": "沒有符合的節點。",
-    "订阅": "訂閱",
     "类型": "類型",
     "延迟": "延遲",
     "测试": "測試",
@@ -3606,7 +3565,12 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     "出口节点": "出口節點",
     "当前代理": "目前代理",
     "停用": "停用",
-    "账号改动立即生效并重载 mihomo；同一节点可分配给多个账号，共用同一个本地监听端口。": "帳號改動立即生效並重載 mihomo；同一節點可分配給多個帳號，共用同一個本機監聽埠。",
+    "启用": "啟用",
+    "状态": "狀態",
+    "操作": "操作",
+    "名称": "名稱",
+    "账号改动立即生效并重载独立 mihomo；同一节点可分配给多个账号，共用同一个出口端口。": "帳號改動立即生效並重載獨立 mihomo；同一節點可分配給多個帳號，共用同一個出口埠。",
+    "「账号」列统计已绑定该节点的账号数。节点列表从独立 mihomo 实时导入；测试延迟通过 mihomo 实测，节点被账号使用时还会探测出口 IP 与归属地。": "「帳號」欄統計已綁定該節點的帳號數。節點列表從獨立 mihomo 即時匯入；測試延遲透過 mihomo 實測，節點被帳號使用時還會探測出口 IP 與歸屬地。",
     "节点已分配": "節點已分配",
     "已切换为直连": "已切換為直連",
     "分配失败: ": "分配失敗: ",
@@ -3615,7 +3579,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     "已全部切回直连": "已全部切回直連",
     "读取日志失败: ": "讀取日誌失敗: ",
     "（暂无日志）": "（暫無日誌）",
-    "面板密码与界面语言、API Key 与出口绑定、Mihomo 与限额、价格估算、出站身份与本地网络工具。": "面板密碼與介面語言、API Key 與出口繫結、Mihomo 與限額、價格估算、出站身份與本地網路工具。"
+    "面板密码与界面语言、API Key 与出口绑定、Mihomo 与限额、价格估算、出站身份与本地网络工具。": "面板密碼與介面語言、API Key 與出口繫結、Mihomo 與限額、價格估算、出站身份與本地網路工具。",
   };
   var HANT_TERMS = {"下拉菜单":"下拉選單","任务":"任務","会话":"會話","余额":"餘額","保存":"儲存","信息":"資訊","内存":"記憶體","凭证":"憑證","删除":"刪除","刷新":"重新整理","加载":"載入","启用":"啟用","响应":"回應","在线":"線上","复制":"複製","失败":"失敗","导入":"匯入","导出":"匯出","当前":"目前","按钮":"按鈕","搜索":"搜尋","支持":"支援","数据":"資料","文件":"檔案","日志":"日誌","权限":"權限","添加":"新增","用户":"使用者","登录":"登入","禁用":"停用","积分":"積分","端口":"埠","筛选":"篩選","粘贴":"貼上","统计":"統計","缓存":"快取","编辑":"編輯","网关":"閘道","网络":"網路","视频":"影片","计划":"計畫","设置":"設定","请求":"請求","账号":"帳號","账户":"帳戶","质量":"品質","软件":"軟體","输入框":"輸入框","运行":"執行","链接":"連結","错误":"錯誤","队列":"佇列","页面":"頁面","默认":"預設"};
   Object.keys(HANT_TERMS).forEach(function(k){ HANT_PHRASES[k] = HANT_TERMS[k]; });
@@ -4918,22 +4882,21 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
   <div id="pageMihomo" class="main-page">
     <div style="margin-bottom:16px">
       <h2 style="margin:0;font-size:17px;color:var(--fg);font-family:var(--serif);font-weight:600;letter-spacing:.02em">Mihomo 代理</h2>
-      <div style="font-size:12px;color:var(--dim);margin-top:4px">内置 mihomo 与订阅节点管理：拉取订阅、测速节点，并把每个账号分配到任意节点。</div>
+      <div style="font-size:12px;color:var(--dim);margin-top:4px">独立 mihomo 服务与账号代理管理：实时导入 mihomo 订阅节点、测速，并把每个账号分配到任意节点。</div>
     </div>
 
     <section>
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
         <div>
           <h2 style="margin:0">运行状态 <em id="mihomoState"></em></h2>
-          <div style="font-size:12px;color:var(--dim);margin-top:4px">内置 mihomo 作为网关子进程运行；账号的出口由下方「账号分配」决定。</div>
+          <div style="font-size:12px;color:var(--dim);margin-top:4px">mihomo 作为独立 Docker 服务运行，订阅在其配置中维护；网关通过 REST API 实时读取节点并生成账号出口。</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
             <input id="mihomoEnabled" type="checkbox" style="width:16px;height:16px" onchange="saveMihomoEnabled(this.checked, this)">
-            启用内置 mihomo
+            启用账号代理
           </label>
           <button class="sec" onclick="reloadMihomo(this)">重载配置</button>
-          <button class="sec" onclick="restartMihomo(this)">重启 Mihomo</button>
           <button class="sec" onclick="loadMihomo(true)">刷新</button>
         </div>
       </div>
@@ -4943,26 +4906,12 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     <section>
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
         <div>
-          <h2 style="margin:0">订阅管理 <em id="mihomoSubState"></em></h2>
-          <div style="font-size:12px;color:var(--dim);margin-top:4px">支持 Clash YAML 与 V2Ray base64 订阅链接；保存后立即拉取，按刷新间隔自动更新。</div>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="sec" onclick="addMihomoSubRow()">+ 添加订阅</button>
-          <button onclick="saveMihomoSubs(this)">保存订阅</button>
-        </div>
-      </div>
-      <div id="mihomoSubList"></div>
-    </section>
-
-    <section>
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
-        <div>
           <h2 style="margin:0">节点 <em id="mihomoNodeState"></em></h2>
-          <div style="font-size:12px;color:var(--dim);margin-top:4px">延迟通过 mihomo 实测上游；出口信息在节点被账号使用后测试得到。</div>
+          <div style="font-size:12px;color:var(--dim);margin-top:4px">节点通过 mihomo REST API 实时读取；延迟通过 mihomo 实测上游，出口信息在节点被账号使用后测试得到。</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           <input id="mihomoNodeSearch" class="slot-input" style="width:180px" placeholder="搜索节点..." oninput="renderMihomoNodes()">
-          <select id="mihomoNodeSub" class="slot-select" onchange="renderMihomoNodes()"><option value="">全部订阅</option></select>
+          <select id="mihomoNodeSub" class="slot-select" onchange="renderMihomoNodes()"><option value="">全部来源</option></select>
           <button class="sec" onclick="testAllMihomoNodes(this)">测试全部</button>
         </div>
       </div>
@@ -4973,7 +4922,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
         <div>
           <h2 style="margin:0">账号分配 <em id="mihomoAssignState"></em></h2>
-          <div style="font-size:12px;color:var(--dim);margin-top:4px">每个账号可任意分配到一个订阅节点；选择「直连」即不使用代理。停用账号保留分配但不参与派单。</div>
+          <div style="font-size:12px;color:var(--dim);margin-top:4px">每个账号可任意分配到 mihomo 实时导入的节点；选择「直连」即不使用代理。停用账号保留分配但不参与派单。</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="sec" onclick="clearAllMihomoAssignments(this)">全部直连</button>
@@ -4986,7 +4935,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
         <div>
           <h2 style="margin:0">运行日志</h2>
-          <div style="font-size:12px;color:var(--dim);margin-top:4px">mihomo 进程日志（最近 200 行）。</div>
+          <div style="font-size:12px;color:var(--dim);margin-top:4px">网关与 mihomo 服务交互日志（最近 200 行）。</div>
         </div>
         <button class="sec" onclick="loadMihomoLogs(this)">刷新日志</button>
       </div>
@@ -14741,24 +14690,21 @@ async function saveApiKeys(btn){
   }
 }
 
-/* ---- 内置 mihomo 管理 ----
+/* ---- 独立 mihomo 服务与账号代理管理 ----
    接口（wb_proxy.py）：
-     GET  /mihomo/status               → 运行状态、订阅、节点、账号与分配
-     GET  /mihomo/logs                 → mihomo 最近日志
-     POST /mihomo/save                 {enabled?, subscriptions?}
-     POST /mihomo/assign               {uid, node} 或 {assignments: {uid: node}}
-     POST /mihomo/subscriptions/update {id?}
-     POST /mihomo/test                 {node?}
-     POST /mihomo/reload | /mihomo/restart
-   账号不再绑定「代理槽」：每个账号直接选一个订阅节点，分配在这里统一管理。 */
+     GET  /mihomo/status       → 服务状态、实时导入的节点、账号与分配
+     GET  /mihomo/logs         → 网关与 mihomo 交互日志
+     POST /mihomo/save         {enabled?}
+     POST /mihomo/assign       {uid, node} 或 {assignments: {uid: node}}
+     POST /mihomo/test         {node?}
+     POST /mihomo/reload
+   订阅由独立 mihomo 自己的 config.yaml 维护；节点通过 REST API 实时导入。 */
 /* 出口信息的展示口径，与服务端 wb_ipintel 保持一致：hosting 地址算机房，
    其余算住宅；国家名由查询服务直接给中文。 */
 const IP_TYPE_LABELS = {residential: '住宅', datacenter: '机房'};
 function ipTypeLabel(t){ return IP_TYPE_LABELS[t] || ''; }
 
 let MIHOMO = null;
-let MIHOMO_SUBS = [];
-let MIHOMO_SUBS_DIRTY = false;
 let MIHOMO_LOADING = false;
 
 function accountNodeHtml(a){
@@ -14770,37 +14716,20 @@ function accountNodeHtml(a){
     + '" onclick="switchMainTab(&quot;mihomo&quot;)">' + esc(short) + '</span>';
 }
 
-function mihomoSubsFromStatus(m){
-  return ((m && m.subscriptions) || []).map(s => ({
-    id: s.id || '', name: s.name || '', url: s.url || '',
-    enabled: s.enabled !== false, interval_min: s.interval_min || 60,
-    format: s.format || '', updated_at: s.updated_at || 0,
-    node_count: s.node_count || 0, error: s.error || '',
-  }));
-}
-
-function fmtMihomoTime(ts){
-  const n = Number(ts || 0);
-  if(!n) return '-';
-  try{ return new Date(n * 1000).toLocaleString(); }catch(e){ return String(n); }
-}
-
 function mihomoStatusBadge(m){
   if(!m) return '<span class="badge">未知</span>';
-  if(m.running && m.api_ok) return '<span class="badge ok">运行中</span>';
-  if(m.running) return '<span class="badge warn">已启动 · API 未就绪</span>';
-  if(m.enabled) return '<span class="badge bad">已启用但未运行</span>';
-  return '<span class="badge off">未启用</span>';
+  if(m.api_ok && m.enabled) return '<span class="badge ok">运行中</span>';
+  if(m.api_ok) return '<span class="badge">已连接 · 未启用</span>';
+  if(m.enabled) return '<span class="badge bad">已启用 · 服务不可达</span>';
+  return '<span class="badge bad">服务不可达</span>';
 }
 
 async function loadMihomo(force){
   if(MIHOMO_LOADING) return;
-  if(MIHOMO_SUBS_DIRTY && !force) return;
   MIHOMO_LOADING = true;
   try{
     const r = await getJSON('/mihomo/status');
     MIHOMO = r || {};
-    if(!MIHOMO_SUBS_DIRTY) MIHOMO_SUBS = mihomoSubsFromStatus(MIHOMO);
     renderMihomo();
   }catch(e){
     const box = document.getElementById('mihomoStatus');
@@ -14812,7 +14741,6 @@ async function loadMihomo(force){
 
 function renderMihomo(){
   renderMihomoStatus();
-  renderMihomoSubs();
   renderMihomoNodes();
   renderMihomoAssignments();
 }
@@ -14823,7 +14751,7 @@ function renderMihomoStatus(){
   const m = MIHOMO || {};
   const enabled = document.getElementById('mihomoEnabled');
   if(enabled) enabled.checked = !!m.enabled;
-  const bin = m.binary || {};
+  const svc = m.service || {};
   const base = Number(m.port_base || 17901);
   const count = Number(m.port_count || 60);
   const rows = [];
@@ -14834,114 +14762,19 @@ function renderMihomoStatus(){
     + '<span style="color:var(--dim)">已分配账号 <b style="color:var(--fg)">' + Object.keys(m.assignments || {}).length + '</b></span>'
     + '<span style="color:var(--dim)">端口池 <b class="mono" style="color:var(--fg)">' + esc(base + '-' + (base + count - 1)) + '</b></span>'
     + '</div>');
-  if(!bin.found){
-    rows.push('<div class="hint" style="margin-top:8px;color:var(--warn)">未找到 mihomo 可执行文件。Docker 镜像已内置；本机运行请把 mihomo 放到程序目录或设置环境变量 WB_MIHOMO_BIN。</div>');
-  }else{
-    rows.push('<div class="hint mono" style="margin-top:8px;color:var(--dim);font-size:12px">可执行文件：' + esc(bin.path || '')
-      + (m.config_path ? ' · 配置：' + esc(m.config_path) : '') + '</div>');
+  rows.push('<div class="hint mono" style="margin-top:8px;color:var(--dim);font-size:12px">服务地址：' + esc(svc.url || m.api_url || '-')
+    + (svc.base_config_path || m.base_config_path ? ' · 基础配置：' + esc(svc.base_config_path || m.base_config_path) : '')
+    + '</div>');
+  if(!m.api_ok){
+    rows.push('<div class="hint" style="margin-top:8px;color:var(--warn)">mihomo 服务不可达；请检查独立 mihomo 容器是否运行，或 WB_MIHOMO_API_URL 是否配置正确。</div>');
   }
   if(m.error) rows.push('<div class="hint" style="margin-top:8px;color:var(--bad)">' + esc(m.error) + '</div>');
   box.innerHTML = rows.join('');
 }
 
-function renderMihomoSubState(){
-  const el = document.getElementById('mihomoSubState');
-  if(!el) return;
-  el.textContent = MIHOMO_SUBS.length
-    ? ('（' + MIHOMO_SUBS.length + ' 个' + (MIHOMO_SUBS_DIRTY ? ' · 未保存' : '') + '）') : '';
-  el.style.color = MIHOMO_SUBS_DIRTY ? 'var(--warn)' : '';
-}
-
-function markMihomoSubsDirty(){
-  MIHOMO_SUBS_DIRTY = true;
-  renderMihomoSubState();
-}
-
-function renderMihomoSubs(){
-  const box = document.getElementById('mihomoSubList');
-  if(!box) return;
-  renderMihomoSubState();
-  if(!MIHOMO_SUBS.length){
-    box.innerHTML = '<div class="hint" style="color:var(--dim)">还没有订阅。点击「+ 添加订阅」填写机场订阅链接。</div>';
-    return;
-  }
-  const stored = (MIHOMO && MIHOMO.subscriptions) || [];
-  box.innerHTML = '<div class="table-wrap"><table class="data-cards"><thead><tr>'
-    + '<th style="width:140px">名称</th>'
-    + '<th>订阅地址</th>'
-    + '<th style="width:100px;text-align:center">启用</th>'
-    + '<th style="width:110px;text-align:center">刷新间隔(分)</th>'
-    + '<th style="width:170px">状态</th>'
-    + '<th style="width:160px;text-align:center">操作</th>'
-    + '</tr></thead><tbody>'
-    + MIHOMO_SUBS.map((s, i) => {
-        const info = stored.find(x => s.id && x.id === s.id) || {};
-        const fmt = info.format ? (info.format === 'clash' ? 'Clash' : 'V2Ray') : '';
-        const status = info.error
-          ? '<span style="color:var(--bad)">' + esc(info.error) + '</span>'
-          : (info.node_count
-              ? ('<span style="color:var(--ok)">' + info.node_count + ' 个节点</span>' + (fmt ? ' · ' + fmt : ''))
-              : (info.updated_at ? '已拉取' : '未拉取'));
-        const upd = info.updated_at
-          ? ('<div style="font-size:11px;color:var(--dim);margin-top:2px">更新于 ' + esc(fmtMihomoTime(info.updated_at)) + '</div>')
-          : '';
-        return '<tr>'
-          + '<td data-label="名称"><input value="' + esc(s.name || '') + '" placeholder="例如 机场A" class="slot-input" oninput="MIHOMO_SUBS[' + i + '].name=this.value; markMihomoSubsDirty()"></td>'
-          + '<td data-label="订阅地址"><input value="' + esc(s.url || '') + '" placeholder="https://..." class="slot-input mono" oninput="MIHOMO_SUBS[' + i + '].url=this.value; markMihomoSubsDirty()"></td>'
-          + '<td style="text-align:center" data-label="启用"><input type="checkbox" ' + (s.enabled === false ? '' : 'checked')
-          +   ' onchange="MIHOMO_SUBS[' + i + '].enabled=this.checked; markMihomoSubsDirty()"></td>'
-          + '<td style="text-align:center" data-label="刷新间隔"><input type="number" min="5" max="10080" value="' + esc(String(s.interval_min || 60))
-          +   '" class="slot-input" style="width:90px" oninput="MIHOMO_SUBS[' + i + '].interval_min=this.value; markMihomoSubsDirty()"></td>'
-          + '<td data-label="状态">' + status + upd + '</td>'
-          + '<td style="text-align:center;white-space:nowrap" data-label="">'
-          + (s.id ? '<button class="sec mini" onclick="updateMihomoSub(' + i + ', this)">立即更新</button> ' : '')
-          + '<button class="danger mini" onclick="removeMihomoSub(' + i + ')">删除</button>'
-          + '</td></tr>';
-      }).join('')
-    + '</tbody></table></div>'
-    + '<div class="legend"><span>Clash 订阅由 mihomo 解析；V2Ray 链接由网关解析为内联节点。订阅地址可能包含令牌，请勿分享面板截图。</span></div>';
-  applyTableSort('mihomoSubList');
-}
-
-function addMihomoSubRow(){
-  MIHOMO_SUBS_DIRTY = true;
-  MIHOMO_SUBS.push({id: '', name: '', url: '', enabled: true, interval_min: 60});
-  renderMihomoSubs();
-}
-
-function removeMihomoSub(index){
-  MIHOMO_SUBS_DIRTY = true;
-  MIHOMO_SUBS.splice(index, 1);
-  renderMihomoSubs();
-}
-
-function mihomoSubPayload(){
-  return MIHOMO_SUBS.map(s => ({
-    id: s.id || '', name: s.name || '', url: (s.url || '').trim(),
-    enabled: s.enabled !== false,
-    interval_min: parseInt(s.interval_min, 10) || 60,
-  }));
-}
-
 function applyMihomoReply(r){
   MIHOMO = r || {};
-  if(!MIHOMO_SUBS_DIRTY) MIHOMO_SUBS = mihomoSubsFromStatus(MIHOMO);
   renderMihomo();
-}
-
-async function saveMihomoSubs(btn){
-  if(btn) btn.disabled = true;
-  try{
-    const r = await postJSON('/mihomo/save', {subscriptions: mihomoSubPayload()});
-    MIHOMO_SUBS_DIRTY = false;
-    applyMihomoReply(r);
-    await loadAccounts();
-    toast('订阅已保存', 'ok');
-  }catch(e){
-    toast('保存失败: ' + e.message, 'bad');
-  }finally{
-    if(btn) btn.disabled = false;
-  }
 }
 
 async function saveMihomoEnabled(checked, el){
@@ -14950,30 +14783,12 @@ async function saveMihomoEnabled(checked, el){
     const r = await postJSON('/mihomo/save', {enabled: !!checked});
     applyMihomoReply(r);
     await loadAccounts();
-    toast(checked ? '已启用内置 mihomo' : '已关闭内置 mihomo', 'ok');
+    toast(checked ? '已启用账号代理' : '已关闭账号代理', 'ok');
   }catch(e){
     if(el) el.checked = !checked;
     toast('操作失败: ' + e.message, 'bad');
   }finally{
     if(el) el.disabled = false;
-  }
-}
-
-async function updateMihomoSub(index, btn){
-  const s = MIHOMO_SUBS[index];
-  if(!s || !s.id){ toast('请先保存订阅', 'warn'); return; }
-  if(btn){ btn.disabled = true; btn.textContent = '更新中...'; }
-  try{
-    const r = await postJSON('/mihomo/subscriptions/update', {id: s.id});
-    const err = r && r.error;
-    applyMihomoReply(r);
-    await loadAccounts();
-    if(err) toast('更新失败: ' + err, 'bad');
-    else toast('订阅已更新', 'ok');
-  }catch(e){
-    toast('更新失败: ' + e.message, 'bad');
-  }finally{
-    if(btn){ btn.disabled = false; btn.textContent = '立即更新'; }
   }
 }
 
@@ -14986,20 +14801,6 @@ async function reloadMihomo(btn){
     toast('配置已重载', 'ok');
   }catch(e){
     toast('重载失败: ' + e.message, 'bad');
-  }finally{
-    if(btn) btn.disabled = false;
-  }
-}
-
-async function restartMihomo(btn){
-  if(btn) btn.disabled = true;
-  try{
-    const r = await postJSON('/mihomo/restart', {});
-    applyMihomoReply(r);
-    await loadAccounts();
-    toast('Mihomo 已重启', 'ok');
-  }catch(e){
-    toast('重启失败: ' + e.message, 'bad');
   }finally{
     if(btn) btn.disabled = false;
   }
@@ -15031,21 +14832,23 @@ function renderMihomoNodes(){
   if(!box) return;
   const m = MIHOMO || {};
   const nodes = m.nodes || [];
+  const sourceOf = n => String((n && n.source) || (n && n.provider) || '配置内联');
+  const sources = [];
+  nodes.forEach(n => { const src = sourceOf(n); if(sources.indexOf(src) < 0) sources.push(src); });
   const sel = document.getElementById('mihomoNodeSub');
   if(sel){
     const cur = sel.value;
-    const subs = (m.subscriptions || []).filter(s => nodes.some(n => n.sub_id === s.id));
-    sel.innerHTML = '<option value="">全部订阅</option>'
-      + subs.map(s => '<option value="' + esc(s.id) + '">' + esc(s.name || s.id) + '</option>').join('');
-    if(cur && subs.some(s => s.id === cur)) sel.value = cur;
+    sel.innerHTML = '<option value="">全部来源</option>'
+      + sources.map(src => '<option value="' + esc(src) + '">' + esc(src) + '</option>').join('');
+    if(cur && sources.indexOf(cur) >= 0) sel.value = cur;
   }
   const searchEl = document.getElementById('mihomoNodeSearch');
   const q = String((searchEl && searchEl.value) || '').trim().toLowerCase();
-  const subFilter = sel ? sel.value : '';
+  const srcFilter = sel ? sel.value : '';
   const filtered = nodes.filter(n => {
-    if(subFilter && n.sub_id !== subFilter) return false;
+    if(srcFilter && sourceOf(n) !== srcFilter) return false;
     if(q && String(n.name || '').toLowerCase().indexOf(q) < 0
-       && String(n.sub_name || '').toLowerCase().indexOf(q) < 0) return false;
+       && sourceOf(n).toLowerCase().indexOf(q) < 0) return false;
     return true;
   });
   const st = document.getElementById('mihomoNodeState');
@@ -15055,7 +14858,7 @@ function renderMihomoNodes(){
       : '';
   }
   if(!nodes.length){
-    box.innerHTML = '<div class="hint" style="color:var(--dim)">还没有节点。先在上方添加并保存订阅，再点击「重载配置」。</div>';
+    box.innerHTML = '<div class="hint" style="color:var(--dim)">mihomo 暂无节点。请检查独立 mihomo 的配置与订阅是否已加载。</div>';
     return;
   }
   if(!filtered.length){
@@ -15063,13 +14866,13 @@ function renderMihomoNodes(){
     return;
   }
   box.innerHTML = '<div class="table-wrap"><table class="data-cards"><thead><tr>'
-    + '<th>节点</th><th style="width:120px">订阅</th><th style="width:90px">类型</th>'
+    + '<th>节点</th><th style="width:120px">来源</th><th style="width:90px">类型</th>'
     + '<th style="width:90px;text-align:center">延迟</th><th style="width:150px">出口</th>'
     + '<th style="width:80px;text-align:center">账号</th><th style="width:90px;text-align:center">操作</th>'
     + '</tr></thead><tbody>'
     + filtered.map(n => '<tr>'
         + '<td data-label="节点"><span class="mono" style="font-size:12px" title="' + esc(n.key) + '">' + esc(n.name) + '</span></td>'
-        + '<td data-label="订阅">' + esc(n.sub_name || n.sub_id) + '</td>'
+        + '<td data-label="来源">' + esc(sourceOf(n)) + '</td>'
         + '<td data-label="类型"><span class="badge mini">' + esc(n.type || '-') + '</span></td>'
         + '<td style="text-align:center" data-label="延迟">' + mihomoDelayHtml(n) + '</td>'
         + '<td data-label="出口">' + mihomoExitHtml(n) + '</td>'
@@ -15078,7 +14881,7 @@ function renderMihomoNodes(){
         +   '" onclick="testMihomoNode(this.dataset.key, this)">测试</button></td>'
         + '</tr>').join('')
     + '</tbody></table></div>'
-    + '<div class="legend"><span>「账号」列统计已绑定该节点的账号数。测试延迟通过 mihomo 实测；节点被账号使用时还会探测出口 IP 与归属地。</span></div>';
+    + '<div class="legend"><span>「账号」列统计已绑定该节点的账号数。节点列表从独立 mihomo 实时导入；测试延迟通过 mihomo 实测，节点被账号使用时还会探测出口 IP 与归属地。</span></div>';
   applyTableSort('mihomoNodeList');
 }
 
@@ -15122,14 +14925,14 @@ async function testAllMihomoNodes(btn){
 function mihomoNodeOptions(current){
   const m = MIHOMO || {};
   const nodes = m.nodes || [];
-  const subs = m.subscriptions || [];
-  const bySub = {};
-  nodes.forEach(n => { (bySub[n.sub_id] = bySub[n.sub_id] || []).push(n); });
+  const sourceOf = n => String((n && n.source) || (n && n.provider) || '配置内联');
+  const groups = {};
+  nodes.forEach(n => { const src = sourceOf(n); (groups[src] = groups[src] || []).push(n); });
   let html = '<option value=""' + (current ? '' : ' selected') + '>直连</option>';
-  subs.forEach(s => {
-    const list = bySub[s.id] || [];
+  Object.keys(groups).forEach(src => {
+    const list = groups[src] || [];
     if(!list.length) return;
-    html += '<optgroup label="' + esc(s.name || s.id) + '">'
+    html += '<optgroup label="' + esc(src) + '">'
       + list.map(n => '<option value="' + esc(n.key) + '"' + (n.key === current ? ' selected' : '') + '>'
           + esc(n.name) + (n.delay_ms ? ' · ' + n.delay_ms + 'ms' : '') + '</option>').join('')
       + '</optgroup>';
@@ -15178,7 +14981,7 @@ function renderMihomoAssignments(){
           + '</tr>';
       }).join('')
     + '</tbody></table></div>'
-    + '<div class="legend"><span>账号改动立即生效并重载 mihomo；同一节点可分配给多个账号，共用同一个本地监听端口。</span></div>';
+    + '<div class="legend"><span>账号改动立即生效并重载独立 mihomo；同一节点可分配给多个账号，共用同一个出口端口。</span></div>';
   applyTableSort('mihomoAssignList');
 }
 

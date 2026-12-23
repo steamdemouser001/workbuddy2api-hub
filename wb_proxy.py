@@ -6358,15 +6358,16 @@ def _both(tasks_fn, summary_fn, account):
 
 
 def mihomo_status_view():
-    """Panel view of the built-in mihomo manager (see wb_mihomo.Manager.view)."""
+    """Panel view of the standalone mihomo manager (see wb_mihomo.Manager.view)."""
     if MIHOMO is None:
         return {
-            "enabled": False, "running": False, "pid": 0, "api_ok": False,
-            "version": "", "binary": {"found": False, "path": ""},
-            "subscriptions": [], "nodes": [], "assignments": {},
+            "enabled": False, "running": False, "api_ok": False,
+            "version": "", "service": {"url": wb_mihomo.api_url()},
+            "providers": [], "nodes": [], "assignments": {},
             "accounts": [], "port_base": wb_mihomo.PORT_BASE_DEFAULT,
             "port_count": wb_mihomo.PORT_COUNT_DEFAULT,
             "api_port": wb_mihomo.API_PORT_DEFAULT,
+            "api_url": wb_mihomo.api_url(),
             "log_path": "", "config_path": "",
         }
     return MIHOMO.view(POOL)
@@ -20413,7 +20414,7 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(200, reply)
 
     def _handle_mihomo(self, path, payload):
-        """Built-in mihomo management (panel-authenticated)."""
+        """Standalone mihomo account proxy management (panel-authenticated)."""
         if MIHOMO is None:
             return self._error(503, "mihomo manager not ready")
         if path == "/mihomo/save":
@@ -20437,15 +20438,6 @@ class Handler(BaseHTTPRequestHandler):
             if POOL:
                 POOL.apply_mihomo_proxies()
             return self._json(200, mihomo_status_view())
-        if path == "/mihomo/subscriptions/update":
-            sub_id = str(payload.get("id") or "").strip() or None
-            ok, err = MIHOMO.update_subscriptions(sub_id)
-            if POOL:
-                POOL.apply_mihomo_proxies()
-            reply = mihomo_status_view()
-            if not ok:
-                reply["error"] = err or reply.get("error") or ""
-            return self._json(200, reply)
         if path == "/mihomo/test":
             node = payload.get("node")
             if node is not None and not isinstance(node, str):
@@ -20458,13 +20450,6 @@ class Handler(BaseHTTPRequestHandler):
                                     "status": mihomo_status_view()})
         if path == "/mihomo/reload":
             ok, err = MIHOMO.reload_from_state()
-            if not ok:
-                return self._error(400, err, "invalid_request_error")
-            if POOL:
-                POOL.apply_mihomo_proxies()
-            return self._json(200, mihomo_status_view())
-        if path == "/mihomo/restart":
-            ok, err = MIHOMO.restart_service()
             if not ok:
                 return self._error(400, err, "invalid_request_error")
             if POOL:
@@ -23141,7 +23126,8 @@ def _bootstrap_runtime(args):
     POOL = wb_accounts.AccountPool(ACCOUNTS_DIR, log=log)
     POOL.load()
     global MIHOMO
-    MIHOMO = wb_mihomo.Manager(ACCOUNTS_DIR, log=log)
+    MIHOMO = wb_mihomo.Manager(ACCOUNTS_DIR, log=log,
+                               on_change=lambda: POOL.apply_mihomo_proxies())
     MIHOMO.bootstrap()
     POOL.apply_mihomo_proxies()
     apply_reserve_credits()

@@ -4443,11 +4443,11 @@ class AccountPool(object):
     def apply_mihomo_proxies(self, assignments=None, port_map=None, labels=None):
         """Re-resolve every account's runtime `proxy` from its mihomo node.
 
-        The account -> node assignment lives in the built-in mihomo state
-        (wb_mihomo), managed from the Mihomo page; `proxy` stays a derived
+        The account -> node assignment lives in the standalone mihomo manager
+        state (wb_mihomo), managed from the Mihomo page; `proxy` stays a derived
         runtime value so the many outbound call sites need no change. With the
-        built-in proxy off (or its binary missing) accounts fall back to their
-        legacy per-account proxy, or direct.
+        account proxy switch off, accounts fall back to their legacy per-account
+        proxy, or direct.
         """
         if assignments is None:
             import wb_mihomo
@@ -4460,7 +4460,8 @@ class AccountPool(object):
                 node_key = assignments.get(account.uid) or ""
                 port = port_map.get(node_key) if node_key else None
                 if port:
-                    account.proxy = "http://127.0.0.1:%d" % int(port)
+                    import wb_mihomo
+                    account.proxy = wb_mihomo.proxy_url(port)
                     account.proxy_node = (labels.get(node_key)
                                           or node_key.partition("::")[2]
                                           or node_key)
