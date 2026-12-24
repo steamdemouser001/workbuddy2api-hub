@@ -3257,6 +3257,15 @@ def affinity_stable_key_enabled():
     return wb_settings.affinity_stable_key_enabled(ACCOUNTS_DIR) is True
 
 
+def affinity_max_msgs_limit():
+    """长对话粘滞上限的生效值：面板设置优先，未设置时回落环境默认。"""
+    try:
+        configured = wb_settings.affinity_max_msgs(ACCOUNTS_DIR)
+    except Exception:
+        configured = None
+    return AFFINITY_MAX_MSGS if configured is None else configured
+
+
 def remaining_schedule_weights():
     """{(uid, model): 权重}：估计剩余接近耗尽的组合，权重 > 1。
 
@@ -10385,6 +10394,9 @@ def _runtime_settings_view_build():
         "account_inflight": account_inflight_snapshot(),
         "affinity_stable_key_enabled":
             wb_settings.affinity_stable_key_enabled(ACCOUNTS_DIR),
+        "affinity_max_msgs":
+            wb_settings.affinity_max_msgs(ACCOUNTS_DIR),
+        "affinity_max_msgs_default": AFFINITY_MAX_MSGS,
         "log_db_enabled": wb_settings.log_db_enabled(ACCOUNTS_DIR),
         "log_db_max_rows": wb_settings.log_db_max_rows(ACCOUNTS_DIR),
         "log_db_max_days": wb_settings.log_db_max_days(ACCOUNTS_DIR),
@@ -10519,19 +10531,20 @@ def affinity_route(messages):
         blob = json.dumps(head, ensure_ascii=False, sort_keys=True).encode("utf-8")
         digest = hashlib.sha256(blob).hexdigest()[:16]
         key = "pfx-" + digest
-        if AFFINITY_MAX_MSGS > 0 and len(msgs) > AFFINITY_MAX_MSGS:
+        limit = affinity_max_msgs_limit()
+        if limit > 0 and len(msgs) > limit:
             if AFFINITY_PAGE_SIZE > 1:
                 page = (int(digest[:8], 16) % AFFINITY_PAGE_SIZE, AFFINITY_PAGE_SIZE)
                 if AFFINITY_DEBUG:
                     log("affinity: %d msgs (> %d), page %d/%d"
-                        % (len(msgs), AFFINITY_MAX_MSGS, page[0], page[1]))
+                        % (len(msgs), limit, page[0], page[1]))
                 return key, page
             if AFFINITY_PAGE_SIZE == 1:
                 # Pinned like any other conversation: the cap is switched off.
                 return key, None
             if AFFINITY_DEBUG:
                 log("affinity: skip %d msgs (> %d), letting the pool rotate"
-                    % (len(msgs), AFFINITY_MAX_MSGS))
+                    % (len(msgs), limit))
             return None, None
         return key, None
     except Exception:
@@ -20922,6 +20935,19 @@ class Handler(BaseHTTPRequestHandler):
                     "invalid_request_error")
             wb_settings.set_affinity_stable_key_enabled(ACCOUNTS_DIR, raw)
             reply["affinity_stable_key_enabled"] = raw
+        if "affinity_max_msgs" in payload:
+            # 长对话粘滞上限：非 bool 的整数且 >= 0（0 = 不限制）。与
+            # account_max_concurrent 同口径，字符串/小数/负数一律拒收。
+            raw = payload.get("affinity_max_msgs")
+            if isinstance(raw, bool) or not isinstance(raw, int) or raw < 0:
+                return self._error(
+                    400, "affinity_max_msgs must be a non-negative integer",
+                    "invalid_request_error")
+            try:
+                value = wb_settings.set_affinity_max_msgs(ACCOUNTS_DIR, raw)
+            except ValueError as exc:
+                return self._error(400, str(exc), "invalid_request_error")
+            reply["affinity_max_msgs"] = value
         if "log_db_enabled" in payload or "log_db_max_rows" in payload \
                 or "log_db_max_days" in payload or "log_db_max_bytes" in payload:
             # 日志落库（默认关闭）：开关与三条保留上限一次提交里可以任选子集，

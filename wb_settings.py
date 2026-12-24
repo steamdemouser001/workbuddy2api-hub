@@ -211,6 +211,42 @@ def set_affinity_stable_key_enabled(accounts_dir, enabled):
         save(accounts_dir, data)
     return enabled
 
+# 长对话粘滞上限：会话消息数超过该值后不再固定粘在同一个账号，而是在一个小页内
+# 轮转（见 wb_proxy.affinity_route）。未设置时回落环境默认 400，老安装行为不变；
+# 0 表示不限制（始终粘滞）；仅影响长对话脱离粘滞的阈值，页面大小与稳定键不动。
+AFFINITY_MAX_MSGS_KEY = "affinity_max_msgs"
+
+
+def affinity_max_msgs(accounts_dir):
+    """Stored long-conversation affinity cap, or None when unset/invalid.
+
+    None tells the caller to fall back to the environment default (400), so an
+    existing install keeps its exact behaviour. Anything that is not a real
+    non-negative integer (bool included) is treated as unset.
+    """
+    value = load(accounts_dir).get(AFFINITY_MAX_MSGS_KEY)
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    if value < 0:
+        return None
+    return value
+
+
+def set_affinity_max_msgs(accounts_dir, value):
+    """Persist the long-conversation affinity cap. Returns the stored integer.
+
+    Strict on purpose: strings, floats, booleans, None and negatives are
+    rejected rather than coerced, so settings.json only ever holds a real
+    whole number (0 = no limit).
+    """
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError("affinity_max_msgs must be a non-negative integer")
+    with _lock:
+        data = load(accounts_dir)
+        data[AFFINITY_MAX_MSGS_KEY] = value
+        save(accounts_dir, data)
+    return value
+
 # 日志落库：把运行日志追加写进 usage/logs.sqlite3，重启后仍能回看，方便事后
 # debug。缺失键读作关 —— 关着的时候日志只留在内存环形缓冲里，与上游一字不差；
 # 只有显式 true 才建库、落盘。

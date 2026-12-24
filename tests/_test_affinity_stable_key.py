@@ -176,5 +176,209 @@ class TestPoolBinding(_Base):
         self.assertNotEqual(seen_a[0], seen_b[0], "两个会话应落在不同账号")
 
 
+def _conversation(length):
+    """A conversation of exactly `length` messages with a stable prefix."""
+    msgs = [SYS]
+    for i in range(max(0, length - 1)):
+        msgs.append({"role": "user" if i % 2 == 0 else "assistant",
+                     "content": "turn %d" % i})
+    return msgs
+
+
+class _SettingsDirCase(unittest.TestCase):
+    """Isolated accounts dir + settings cache, restored after every test."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory(prefix="affinity-max-msgs-")
+        self.addCleanup(self._tmp.cleanup)
+        self.dir = self._tmp.name
+        self._cache = {"key": wb_settings._load_cache.get("key"),
+                       "value": dict(wb_settings._load_cache.get("value") or {})}
+        self._errors = dict(wb_settings._load_errors)
+        wb_settings._load_cache.update({"key": None, "value": {}})
+        wb_settings._load_errors.clear()
+
+    def tearDown(self):
+        wb_settings._load_cache.clear()
+        wb_settings._load_cache.update(self._cache)
+        wb_settings._load_errors.clear()
+        wb_settings._load_errors.update(self._errors)
+
+
+class TestAffinityMaxMsgsSetting(_SettingsDirCase):
+    def test_default_is_none(self):
+        self.assertIsNone(wb_settings.affinity_max_msgs(self.dir))
+
+    def test_roundtrip(self):
+        for value in (0, 3, 1000):
+            wb_settings.set_affinity_max_msgs(self.dir, value)
+            self.assertEqual(wb_settings.affinity_max_msgs(self.dir), value)
+
+    def test_rejects_non_integers_and_negatives(self):
+        for bad in (True, False, "3", "0", 3.0, 1.5, -1, None, [3], {"a": 1}):
+            with self.assertRaises(ValueError) as ctx:
+                wb_settings.set_affinity_max_msgs(self.dir, bad)
+            self.assertEqual(str(ctx.exception),
+                             "affinity_max_msgs must be a non-negative integer")
+            self.assertIsNone(wb_settings.affinity_max_msgs(self.dir),
+                              "%r must not be written" % (bad,))
+
+    def test_corrupt_stored_values_read_as_none(self):
+        import json
+        path = wb_settings.settings_path(self.dir)
+        for bad in (True, False, "400", 4.0, 1.5, -1, None, [400], {"n": 400}):
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump({"affinity_max_msgs": bad}, fh)
+            wb_settings._load_cache.update({"key": None, "value": {}})
+            self.assertIsNone(wb_settings.affinity_max_msgs(self.dir),
+                              "%r must read as unset" % (bad,))
+
+    def test_setter_preserves_other_settings(self):
+        import json
+        path = wb_settings.settings_path(self.dir)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"custom_key": {"keep": 1}}, fh)
+        wb_settings._load_cache.update({"key": None, "value": {}})
+        wb_settings.set_affinity_max_msgs(self.dir, 800)
+        with open(path, encoding="utf-8") as fh:
+            stored = json.load(fh)
+        self.assertEqual(stored["custom_key"], {"keep": 1})
+        self.assertEqual(stored["affinity_max_msgs"], 800)
+
+
+class TestAffinityMaxMsgsLimit(_SettingsDirCase):
+    def setUp(self):
+        super(TestAffinityMaxMsgsLimit, self).setUp()
+        self._old_dir = wb_proxy.ACCOUNTS_DIR
+        self._old_max = wb_proxy.AFFINITY_MAX_MSGS
+        self._old_page = wb_proxy.AFFINITY_PAGE_SIZE
+        self._old_prefix = wb_proxy.AFFINITY_BY_PREFIX
+        wb_proxy.ACCOUNTS_DIR = self.dir
+        wb_proxy.AFFINITY_PAGE_SIZE = 3
+        wb_proxy.AFFINITY_BY_PREFIX = True
+
+    def tearDown(self):
+        wb_proxy.ACCOUNTS_DIR = self._old_dir
+        wb_proxy.AFFINITY_MAX_MSGS = self._old_max
+        wb_proxy.AFFINITY_PAGE_SIZE = self._old_page
+        wb_proxy.AFFINITY_BY_PREFIX = self._old_prefix
+        super(TestAffinityMaxMsgsLimit, self).tearDown()
+
+    def test_falls_back_to_module_constant(self):
+        wb_proxy.AFFINITY_MAX_MSGS = 123
+        self.assertEqual(wb_proxy.affinity_max_msgs_limit(), 123)
+        # Nothing stored yet: the environment default is what wins.
+        self.assertIsNone(wb_settings.affinity_max_msgs(self.dir))
+
+    def test_setting_overrides_module_constant(self):
+        wb_proxy.AFFINITY_MAX_MSGS = 123
+        wb_settings.set_affinity_max_msgs(self.dir, 55)
+        self.assertEqual(wb_proxy.affinity_max_msgs_limit(), 55)
+
+    def test_setting_failure_falls_back_to_module_constant(self):
+        wb_proxy.AFFINITY_MAX_MSGS = 400
+        original = wb_settings.affinity_max_msgs
+
+        def boom(_accounts_dir):
+            raise RuntimeError("settings unreadable")
+
+        wb_settings.affinity_max_msgs = boom
+        try:
+            self.assertEqual(wb_proxy.affinity_max_msgs_limit(), 400)
+        finally:
+            wb_settings.affinity_max_msgs = original
+
+    def test_custom_threshold_takes_effect_on_the_route(self):
+        wb_proxy.AFFINITY_MAX_MSGS = 400
+        wb_settings.set_affinity_max_msgs(self.dir, 3)
+        key, page = wb_proxy.affinity_route(_conversation(4))
+        self.assertTrue(key and key.startswith("pfx-"))
+        self.assertIsNotNone(page, "4 msgs > custom cap of 3 must page rotate")
+        self.assertEqual(page[1], 3)
+        short_key, short_page = wb_proxy.affinity_route(_conversation(3))
+        self.assertTrue(short_key and short_key.startswith("pfx-"))
+        self.assertIsNone(short_page, "3 msgs == cap stays pinned")
+
+    def test_route_uses_new_threshold_without_restart(self):
+        wb_proxy.AFFINITY_MAX_MSGS = 400
+        self.assertIsNone(wb_proxy.affinity_route(_conversation(5))[1])
+        wb_settings.set_affinity_max_msgs(self.dir, 4)
+        self.assertIsNotNone(wb_proxy.affinity_route(_conversation(5))[1],
+                             "settings write should change the next request")
+
+    def test_custom_threshold_can_also_raise_the_limit(self):
+        wb_proxy.AFFINITY_MAX_MSGS = 400
+        wb_settings.set_affinity_max_msgs(self.dir, 800)
+        self.assertIsNone(wb_proxy.affinity_route(_conversation(500))[1],
+                          "500 msgs <= 800 must stay pinned")
+        self.assertIsNotNone(wb_proxy.affinity_route(_conversation(801))[1])
+
+    def test_zero_means_unlimited_even_past_400(self):
+        wb_proxy.AFFINITY_MAX_MSGS = 400
+        wb_settings.set_affinity_max_msgs(self.dir, 0)
+        key, page = wb_proxy.affinity_route(_conversation(500))
+        self.assertTrue(key and key.startswith("pfx-"),
+                        "0 must keep the conversation sticky")
+        self.assertIsNone(page)
+
+
+class TestAffinityMaxMsgsSaveRoute(_SettingsDirCase):
+    class FakeHandler(object):
+        def __init__(self, payload):
+            self.payload = payload
+
+        def _payload_or_error(self, allow_list=False):
+            return self.payload
+
+        def _json(self, status, body):
+            return status, body
+
+        def _error(self, status, message, type_="invalid_request_error"):
+            return status, {"error": {"message": message, "type": type_}}
+
+        def _handle_settings_save(self):
+            return wb_proxy.Handler._handle_settings_save(self)
+
+        def _apply_settings_save(self, payload):
+            return wb_proxy.Handler._apply_settings_save(self, payload)
+
+    def setUp(self):
+        super(TestAffinityMaxMsgsSaveRoute, self).setUp()
+        self._old_dir = wb_proxy.ACCOUNTS_DIR
+        wb_proxy.ACCOUNTS_DIR = self.dir
+
+    def tearDown(self):
+        wb_proxy.ACCOUNTS_DIR = self._old_dir
+        super(TestAffinityMaxMsgsSaveRoute, self).tearDown()
+
+    def _save(self, payload):
+        return self.FakeHandler(payload)._handle_settings_save()
+
+    def test_save_roundtrip_and_view(self):
+        status, body = self._save({"affinity_max_msgs": 800})
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body.get("affinity_max_msgs"), 800)
+        self.assertEqual(wb_settings.affinity_max_msgs(self.dir), 800)
+        status, body = self._save({"affinity_max_msgs": 0})
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body.get("affinity_max_msgs"), 0)
+        self.assertEqual(wb_settings.affinity_max_msgs(self.dir), 0)
+        view = wb_proxy.runtime_settings_view()
+        self.assertEqual(view.get("affinity_max_msgs"), 0)
+        self.assertEqual(view.get("affinity_max_msgs_default"),
+                         wb_proxy.AFFINITY_MAX_MSGS)
+
+    def test_invalid_values_are_rejected(self):
+        self._save({"affinity_max_msgs": 0})
+        for bad in (True, False, -1, "800", 8.5, None, [800], {"n": 800}):
+            status, body = self._save({"affinity_max_msgs": bad})
+            self.assertEqual(status, 400, bad)
+            self.assertEqual(body["error"]["type"], "invalid_request_error")
+            self.assertEqual(body["error"]["message"],
+                             "affinity_max_msgs must be a non-negative integer")
+            self.assertEqual(wb_settings.affinity_max_msgs(self.dir), 0,
+                             "%r must not overwrite the stored value" % (bad,))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

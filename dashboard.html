@@ -25,57 +25,57 @@ const PANEL_STORE = 'wb-proxy-panel-token';
 </script>
 <style>
 :root{
-  /* 对比度增强 v2（2026-10-15）：信号元素进一步推强。
-     --accent 3.90→6.23、--dim 4.48→5.35(bg)、--accent2 3.93→5.75、
-     bg/panel 层次 1.09→1.19、边框 1.28→1.56。 */
-  --bg:#efebe0; --panel:#ffffff; --panel2:#e9e5d6; --panel3:#e0dbc9;
-  --line:#d5cfbc; --line-hover:#c5bfab;
-  --fg:#1f1e1b; --dim:#625f57; --dim-light:#87847a;
-  --accent:#a14427; --accent-hover:#8a3a20; --accent-soft:rgba(161,68,39,.09);
-  --accent-selected-bg:rgba(161,68,39,.14); --bad-selected-bg:rgba(181,71,59,.12);
-  --accent2:#497035; --accent2-soft:rgba(73,112,53,.12);
-  --warn:#a0691c; --warn-soft:rgba(183,121,31,.12);
-  --think:#7d5c8a; --think-soft:rgba(125,92,138,.10);
-  --bad:#b5473b; --bad-soft:rgba(181,71,59,.09);
-  --shadow-sm:0 1px 2px 0 rgba(31,30,27,.05);
-  --shadow:0 1px 2px 0 rgba(31,30,27,.05),0 4px 14px rgba(31,30,27,.04);
-  --shadow-md:0 2px 6px 0 rgba(31,30,27,.06),0 12px 32px rgba(31,30,27,.09);
-  --header-bg:rgba(239,235,224,.92);
-  --on-accent:#fff; --danger-bg:rgba(181,71,59,.14); --danger-border:rgba(181,71,59,.35);
-  --overlay-mask:rgba(15,23,42,.45); --terminal-bg:#16140f; --terminal-head:#1d1b15;
-  --terminal-border:#2b2820; --terminal-fg:#d6d3c9; --terminal-dim:#7c796f;
-  --terminal-error:#ef4444; --terminal-warn:#f59e0b; --terminal-ok:#10b981;
-  --chart-axis:#1e293b; --chart-text:#64748b; --chart-bar:#38bdf8; --chart-line:#a78bfa;
-  --summary-row-bg:rgba(37,99,235,.06); --toast-bad-bg:rgba(254,242,242,.98); --toast-warn-bg:rgba(255,251,235,.98);
+  /* codex2api 风格：中性冷灰蓝控制台配色（2026-12-25 阶段一）。
+     --fg/--dim/--accent/--warn/--bad 与 panel 的对比度均 ≥ 4.5:1（浅色）。 */
+  --bg:#f2f4f7; --panel:#ffffff; --panel2:#e9edf2; --panel3:#dfe5ec;
+  --line:#dbe0e6; --line-hover:#c2cad4;
+  --fg:#111827; --dim:#606876; --dim-light:#8a94a3;
+  --accent:#1368d8; --accent-hover:#0f55b5; --accent-soft:rgba(19,104,216,.10);
+  --accent-selected-bg:rgba(19,104,216,.14); --bad-selected-bg:rgba(199,56,56,.12);
+  --accent2:#287a51; --accent2-soft:rgba(40,122,81,.11);
+  --warn:#925e0d; --warn-soft:rgba(146,94,13,.11);
+  --think:#5b54c4; --think-soft:rgba(91,84,196,.10);
+  --bad:#c73838; --bad-soft:rgba(199,56,56,.10);
+  --shadow-sm:0 1px 2px 0 rgba(17,24,39,.06);
+  --shadow:0 1px 2px 0 rgba(17,24,39,.05),0 4px 12px rgba(17,24,39,.06);
+  --shadow-md:0 2px 8px 0 rgba(17,24,39,.07),0 16px 40px rgba(17,24,39,.09);
+  --header-bg:rgba(242,244,247,.86);
+  --on-accent:#fff; --danger-bg:rgba(199,56,56,.12); --danger-border:rgba(199,56,56,.32);
+  --overlay-mask:rgba(15,23,42,.42); --terminal-bg:#15181d; --terminal-head:#1b1f26;
+  --terminal-border:#2c323b; --terminal-fg:#d8dee6; --terminal-dim:#818a96;
+  --terminal-error:#ef6b6b; --terminal-warn:#e0b455; --terminal-ok:#52b788;
+  --chart-axis:#1e293b; --chart-text:#64748b; --chart-bar:#1368d8; --chart-line:#7c6fe0;
+  --summary-row-bg:rgba(19,104,216,.06); --toast-bad-bg:rgba(254,242,242,.98); --toast-warn-bg:rgba(255,251,235,.98);
   /* 页面左右留白：header 与 main 共用同一个值，窄屏收窄、宽屏封顶 28px，
      免得主区域两侧堆出一大片用不上的空白。 */
   --page-pad:clamp(14px,1.4vw,28px);
   --serif:ui-serif, Georgia, "Source Han Serif SC", "Noto Serif SC", "Songti SC", serif;
-  --radius-card:12px; --radius-control:8px; --radius-pill:12px;
+  --font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+  --radius-card:16px; --radius-control:10px; --radius-pill:999px;
   color-scheme:light;
 }
 [data-theme="dark"]{
-  /* 对比度增强 v2（2026-10-15）：--accent 4.73→5.52、表面层次 1.13→1.19、
-     边框 1.38→1.61。暗色下强调色提亮保持信号锐度。 */
-  --bg:#1f1e1b; --panel:#2d2c25; --panel2:#38362f; --panel3:#433f37;
-  --line:#4f4b42; --line-hover:#5d584e;
-  --fg:#edebe3; --dim:#a5a29a; --dim-light:#7c796f;
-  --accent:#e88a68; --accent-hover:#f0967a; --accent-soft:rgba(232,138,104,.14);
-  --accent-selected-bg:rgba(232,138,104,.18); --bad-selected-bg:rgba(217,123,114,.16);
-  --accent2:#8fae78; --accent2-soft:rgba(143,174,120,.15);
-  --warn:#d9b25f; --warn-soft:rgba(217,178,95,.15);
-  --think:#bfa3cc; --think-soft:rgba(191,163,204,.15);
-  --bad:#d97b72; --bad-soft:rgba(217,123,114,.15);
-  --shadow-sm:0 1px 2px 0 rgba(0,0,0,.25);
-  --shadow:0 1px 2px 0 rgba(0,0,0,.25),0 4px 14px rgba(0,0,0,.25);
-  --shadow-md:0 2px 6px 0 rgba(0,0,0,.3),0 12px 32px rgba(0,0,0,.4);
-  --header-bg:rgba(31,30,27,.92);
-  --on-accent:#fff; --danger-bg:rgba(217,123,114,.15); --danger-border:rgba(217,123,114,.35);
-  --overlay-mask:rgba(0,0,0,.65); --terminal-bg:#16140f; --terminal-head:#1d1b15;
-  --terminal-border:#2b2820; --terminal-fg:#d6d3c9; --terminal-dim:#7c796f;
-  --terminal-error:#ef4444; --terminal-warn:#f59e0b; --terminal-ok:#10b981;
-  --chart-axis:#cbd5e1; --chart-text:#94a3b8; --chart-bar:#38bdf8; --chart-line:#c084fc;
-  --summary-row-bg:rgba(59,130,246,.12); --toast-bad-bg:rgba(69,10,10,.95); --toast-warn-bg:rgba(69,43,8,.95);
+  /* 深色：bg/panel 层次 ~1.12、边框 #40454f、accent #4196d2；
+     success/warn/bad 针对深色面板做了可读性微调（均 ≥ 4.5:1）。 */
+  --bg:#1e2129; --panel:#252931; --panel2:#2b303a; --panel3:#343a45;
+  --line:#40454f; --line-hover:#525a66;
+  --fg:#cad0d8; --dim:#9097a2; --dim-light:#6e7682;
+  --accent:#4196d2; --accent-hover:#5aa9e0; --accent-soft:rgba(65,150,210,.16);
+  --accent-selected-bg:rgba(65,150,210,.24); --bad-selected-bg:rgba(224,112,112,.18);
+  --accent2:#46a77b; --accent2-soft:rgba(70,167,123,.16);
+  --warn:#c28c2e; --warn-soft:rgba(194,140,46,.16);
+  --think:#a08bd8; --think-soft:rgba(160,139,216,.16);
+  --bad:#e07070; --bad-soft:rgba(224,112,112,.16);
+  --shadow-sm:0 1px 2px 0 rgba(0,0,0,.30);
+  --shadow:0 1px 2px 0 rgba(0,0,0,.28),0 6px 18px rgba(0,0,0,.22);
+  --shadow-md:0 4px 12px 0 rgba(0,0,0,.32),0 18px 44px rgba(0,0,0,.38);
+  --header-bg:rgba(30,33,41,.86);
+  --on-accent:#fff; --danger-bg:rgba(224,112,112,.15); --danger-border:rgba(224,112,112,.35);
+  --overlay-mask:rgba(5,8,14,.68); --terminal-bg:#12151a; --terminal-head:#171b21;
+  --terminal-border:#262d36; --terminal-fg:#d8dee6; --terminal-dim:#7c8592;
+  --terminal-error:#ef6b6b; --terminal-warn:#e0b455; --terminal-ok:#52b788;
+  --chart-axis:#cbd5e1; --chart-text:#94a3b8; --chart-bar:#4196d2; --chart-line:#a08bd8;
+  --summary-row-bg:rgba(65,150,210,.12); --toast-bad-bg:rgba(52,18,18,.96); --toast-warn-bg:rgba(52,38,10,.96);
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -893,32 +893,32 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
 
 
 #pageAnalytics{
-  --bg:#efebe0; --panel:#ffffff; --panel2:#e9e5d6; --panel3:#e0dbc9;
-  --line:#d5cfbc; --line2:#c5bfab;
-  --fg:#1f1e1b; --fg2:#3d3d3a; --dim:#625f57; --dim2:#87847a;
-  --accent:#a14427; --accent-2:#c25f3d; --accent-soft:rgba(161,68,39,.09);
-  --green:#497035; --green-soft:rgba(73,112,53,.12);
-  --blue:#4f82b0; --gold:#a0691c; --red:#b5473b;
-  --chart-bar:#c25f3d; --chart-bar-soft:rgba(194,95,61,.55);
-  --chart-line:#4f82b0;
-  --hm0:#e4dfcf; --hm1:#f3d9cb; --hm2:#e8b49c; --hm3:#c25f3d; --hm4:#a14427;
-  --shadow:0 1px 2px rgba(31,30,27,.04), 0 4px 14px rgba(31,30,27,.04);
-  --shadow-lg:0 2px 6px rgba(31,30,27,.06), 0 12px 32px rgba(31,30,27,.10);
+  --bg:#f2f4f7; --panel:#ffffff; --panel2:#e9edf2; --panel3:#dfe5ec;
+  --line:#dbe0e6; --line2:#c2cad4;
+  --fg:#111827; --fg2:#374151; --dim:#606876; --dim2:#8a94a3;
+  --accent:#1368d8; --accent-2:#0f55b5; --accent-soft:rgba(19,104,216,.10);
+  --green:#287a51; --green-soft:rgba(40,122,81,.11);
+  --blue:#2f6fb5; --gold:#925e0d; --red:#c73838;
+  --chart-bar:#1368d8; --chart-bar-soft:rgba(19,104,216,.55);
+  --chart-line:#5b54c4;
+  --hm0:#e7ecf2; --hm1:#cfe0f5; --hm2:#9ec4ea; --hm3:#4d93d6; --hm4:#1368d8;
+  --shadow:0 1px 2px rgba(17,24,39,.05), 0 4px 12px rgba(17,24,39,.06);
+  --shadow-lg:0 2px 8px rgba(17,24,39,.07), 0 16px 40px rgba(17,24,39,.10);
   --serif:ui-serif, Georgia, "Source Han Serif SC", "Noto Serif SC", "Songti SC", serif;
   --sans:ui-sans-serif, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 [data-theme="dark"] #pageAnalytics{
-  --bg:#1f1e1b; --panel:#2d2c25; --panel2:#38362f; --panel3:#433f37;
-  --line:#4f4b42; --line2:#5d584e;
-  --fg:#edebe3; --fg2:#d6d3c9; --dim:#a5a29a; --dim2:#7c796f;
-  --accent:#e88a68; --accent-2:#f0967a; --accent-soft:rgba(232,138,104,.14);
-  --green:#8fae78; --green-soft:rgba(143,174,120,.14);
-  --blue:#8ab4d9; --gold:#d9b25f; --red:#d97b72;
-  --chart-bar:#f0967a; --chart-bar-soft:rgba(240,150,122,.5);
-  --chart-line:#8ab4d9;
-  --hm0:#38362f; --hm1:#4a382e; --hm2:#6b4936; --hm3:#a05f41; --hm4:#e88a68;
-  --shadow:0 1px 2px rgba(0,0,0,.25), 0 4px 14px rgba(0,0,0,.25);
-  --shadow-lg:0 2px 6px rgba(0,0,0,.3), 0 12px 32px rgba(0,0,0,.4);
+  --bg:#1e2129; --panel:#252931; --panel2:#2b303a; --panel3:#343a45;
+  --line:#40454f; --line2:#525a66;
+  --fg:#cad0d8; --fg2:#aab2bd; --dim:#9097a2; --dim2:#6e7682;
+  --accent:#4196d2; --accent-2:#5aa9e0; --accent-soft:rgba(65,150,210,.16);
+  --green:#46a77b; --green-soft:rgba(70,167,123,.16);
+  --blue:#6aaedf; --gold:#c28c2e; --red:#e07070;
+  --chart-bar:#5aa9e0; --chart-bar-soft:rgba(90,169,224,.5);
+  --chart-line:#a08bd8;
+  --hm0:#2b303a; --hm1:#26384a; --hm2:#2f506e; --hm3:#377aad; --hm4:#5aa9e0;
+  --shadow:0 1px 2px rgba(0,0,0,.30), 0 6px 18px rgba(0,0,0,.25);
+  --shadow-lg:0 4px 12px rgba(0,0,0,.35), 0 18px 44px rgba(0,0,0,.40);
 }
 #pageAnalytics *{box-sizing:border-box}
 
@@ -1297,6 +1297,488 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
   .cs-panel,.cs-arrow,.cs-trigger{transition:none}
 }
 </style>
+<style id="wb-ui-refresh">
+/* ============================================================
+   Stage 1 UI refresh: soft neutral console skin (codex2api-like).
+   Appended after the base stylesheet; original rules stay intact
+   because several suites assert their exact source strings.
+   ============================================================ */
+.pill,.chip.on,.theme-opt-check{border-radius:999px}
+.badge{border-radius:999px}
+body{font-family:var(--font-sans)}
+
+/* ---- header: frosted sticky bar + capsule nav ---- */
+header{
+  padding:12px var(--page-pad);
+  gap:14px;
+  background:var(--header-bg);
+  background:color-mix(in srgb, var(--bg) 82%, transparent);
+  -webkit-backdrop-filter:blur(16px) saturate(140%);
+  backdrop-filter:blur(16px) saturate(140%);
+  border-bottom:1px solid var(--line);
+  border-bottom-color:color-mix(in srgb, var(--line) 78%, transparent);
+  box-shadow:0 1px 0 rgba(17,24,39,.03), 0 10px 30px -22px rgba(17,24,39,.35);
+}
+.main-nav{
+  background:var(--panel2);
+  border:1px solid var(--line);
+  border-radius:999px;
+  box-shadow:inset 0 1px 2px rgba(17,24,39,.04);
+}
+.main-nav-btn{
+  position:relative;
+  border-radius:999px;
+  font-weight:500;
+  letter-spacing:.01em;
+  transition:background .16s ease, color .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+.main-nav-btn:hover{color:var(--fg);background:var(--panel)}
+.main-nav-btn:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.main-nav-btn.active{
+  background:var(--accent-soft);
+  color:var(--accent);
+  border-color:var(--accent);
+  border-color:color-mix(in srgb, var(--accent) 24%, transparent);
+  box-shadow:none;
+  font-weight:600;
+}
+.main-nav-btn.active::after{
+  content:"";position:absolute;left:50%;bottom:2px;width:14px;height:2px;
+  border-radius:2px;background:var(--accent);transform:translateX(-50%);
+}
+@media (min-width:641px){
+  .main-nav{gap:3px;padding:4px}
+  .main-nav-btn{padding:7px 14px}
+}
+
+/* round icon buttons in the header */
+.gh-link,.hdr-icon-btn,.theme-btn{
+  width:34px;height:34px;border-radius:50%;
+  border:1px solid var(--line);background:var(--panel);color:var(--dim);
+  box-shadow:var(--shadow-sm);
+  transition:background .16s ease, color .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+.gh-link:hover,.hdr-icon-btn:hover,.theme-btn:hover{
+  color:var(--accent);
+  border-color:var(--accent);
+  border-color:color-mix(in srgb, var(--accent) 36%, var(--line));
+  background:var(--accent-soft);
+  box-shadow:var(--shadow-sm);
+  text-decoration:none;
+  transform:translateY(-1px);
+}
+.hdr-icon-danger:hover{color:var(--bad);border-color:var(--bad);background:var(--bad-soft)}
+.gh-link:focus-visible,.hdr-icon-btn:focus-visible,.theme-btn:focus-visible,.lang-btn:focus-visible{
+  outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);
+}
+.lang-btn{
+  min-width:34px;height:34px;border-radius:999px;
+  border:1px solid var(--line);background:var(--panel);color:var(--dim);
+  box-shadow:var(--shadow-sm);
+  transition:background .16s ease, color .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+.lang-btn:hover{color:var(--accent);border-color:var(--accent);border-color:color-mix(in srgb, var(--accent) 36%, var(--line));background:var(--accent-soft)}
+.theme-dropdown{border-radius:14px;padding:6px;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow-md)}
+.theme-option{min-height:0;padding:8px 10px;border-radius:9px;box-shadow:none}
+.theme-option:hover{background:var(--panel2);box-shadow:none}
+
+/* ---- cards / sections ---- */
+main{padding:22px var(--page-pad) 72px}
+.card,section,section.panel,#pageAnalytics .panel,#pageAnalytics .kpi,.modal,.gw-summary,.key-card,.realm-card{
+  border-radius:var(--radius-card);
+}
+section{
+  padding:20px 22px;margin-bottom:22px;
+  border:1px solid var(--line);box-shadow:var(--shadow);
+}
+.gw-summary{border:1px solid var(--line);box-shadow:var(--shadow);overflow:hidden}
+section h2{font-size:14px;font-weight:650;letter-spacing:.01em;color:var(--fg);text-transform:none;margin:0 0 12px}
+section h2 em{color:var(--dim);font-style:normal;font-weight:400;font-size:inherit;letter-spacing:0;text-transform:none}
+.card{padding:16px 18px;border:1px solid var(--line);box-shadow:var(--shadow);transition:border-color .18s ease, box-shadow .18s ease}
+.card:hover{border-color:var(--line-hover);box-shadow:var(--shadow-md)}
+.card .k{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);margin-bottom:8px}
+.card .v{font-size:26px;font-weight:700;letter-spacing:-.6px;line-height:1.15}
+.card .s{font-size:11.5px;margin-top:6px;color:var(--dim)}
+#cards .card{padding:16px 20px}
+#cards .card .k{font-size:11px;letter-spacing:.07em;text-transform:uppercase;margin-bottom:8px}
+#cards .card .v{font-size:26px;letter-spacing:-.5px}
+#cards .card .s{font-size:11.5px}
+#schedulerBar{padding:10px 20px;border-top:1px solid var(--line);background:var(--panel2)}
+
+/* ---- buttons / inputs / selects ---- */
+button,.btn{
+  border-radius:var(--radius-control);
+  font-weight:600;letter-spacing:.01em;
+  transition:background .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease, transform .12s ease;
+}
+button:hover{box-shadow:var(--shadow)}
+button:active{transform:translateY(1px)}
+button:focus-visible,.btn:focus-visible{
+  outline:none;
+  box-shadow:0 0 0 3px var(--accent-soft), 0 0 0 1px var(--accent);
+}
+button:disabled{transform:none;box-shadow:none;cursor:not-allowed}
+button.sec{background:var(--panel);border-color:var(--line);color:var(--fg);box-shadow:var(--shadow-sm)}
+button.sec:hover{background:var(--panel2);border-color:var(--line-hover);color:var(--fg)}
+button.danger{border-color:var(--bad);border-color:color-mix(in srgb,var(--bad) 32%,var(--line));background:var(--bad-soft);color:var(--bad);box-shadow:none}
+button.danger:hover{background:var(--bad);color:#fff;border-color:var(--bad)}
+button.bad{border-color:var(--bad);border-color:color-mix(in srgb,var(--bad) 32%,var(--line));background:var(--bad-soft);color:var(--bad);box-shadow:none}
+button.bad:hover{background:var(--bad);color:#fff;border-color:var(--bad)}
+button.mini{padding:3px 9px;font-size:11px;min-height:26px;border-radius:8px}
+.tb-group{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px;flex-wrap:wrap;max-width:100%;box-shadow:var(--shadow-sm)}
+.tb-group button.sec:hover{background:var(--panel2);border-color:var(--line-hover)}
+
+/* compact button families keep their own geometry */
+.disclosure{min-height:0;padding:4px 8px;margin:-4px -8px;border:0;border-radius:10px;background:transparent;box-shadow:none;font-weight:600;color:var(--fg)}
+.disclosure:hover{background:var(--accent-soft);color:var(--accent);box-shadow:none}
+.range-btn{min-height:0;padding:5px 12px;border-radius:8px;font-weight:500;box-shadow:none}
+.range-btn:hover{background:var(--panel);box-shadow:none}
+.range-btn.active{background:var(--accent);color:#fff;font-weight:600;box-shadow:var(--shadow-sm)}
+.id-btn{min-height:0;box-shadow:none}
+.id-btn.active{box-shadow:none}
+.realm-pill{min-height:0}
+.realm-filter button{min-height:0;padding:3px 10px}
+.realm-switch button{min-height:0}
+.modal-x{min-height:0;padding:0 4px;border:0;border-radius:8px;background:transparent;box-shadow:none;color:var(--dim)}
+.modal-x:hover{background:var(--panel2);color:var(--fg);box-shadow:none}
+.page-nav-item{min-height:0}
+button.page-nav-top{min-height:0}
+.page-sidebar-toggle{min-height:0;border-radius:8px}
+.cs-trigger{min-height:32px}
+.key-action-btn{min-height:32px;border-radius:999px}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(.cs-native),
+textarea{
+  background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-control);
+  color:var(--fg);min-height:34px;padding:7px 10px;
+  transition:border-color .16s ease, box-shadow .16s ease, background .16s ease;
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(.cs-native):hover,
+textarea:hover{border-color:var(--line-hover)}
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(.cs-native):focus,
+textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+input::placeholder,textarea::placeholder{color:var(--dim-light)}
+select.slot-select,.mini-select,.slot-input{
+  background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--fg);
+  font-size:12px;min-height:32px;padding:5px 9px;
+  transition:border-color .16s ease, box-shadow .16s ease, background .16s ease;
+}
+select.slot-select:hover,.mini-select:hover,.slot-input:hover{border-color:var(--line-hover);background:var(--panel2)}
+select.slot-select:focus,.mini-select:focus,.slot-input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+
+/* custom select */
+.cs-trigger{background:var(--panel);border-radius:8px;padding:6px 10px;box-shadow:none}
+.cs-trigger:hover{background:var(--panel2);border-color:var(--line-hover)}
+.cs-trigger:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.cs-panel{border-radius:12px;padding:5px;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow-md)}
+.cs-opt{border-radius:8px;padding:7px 10px}
+.cs-opt.cs-hover{background:var(--panel2)}
+
+/* ---- toolbar groups ---- */
+.toolbar{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:10px 12px;margin-bottom:16px;
+  background:var(--panel2);border:1px solid var(--line);border-radius:14px;
+}
+
+/* ---- account search / filter bar ---- */
+.acct-filter-bar{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:10px 12px;margin:0 0 16px;
+  background:var(--panel);border:1px solid var(--line);border-radius:14px;
+  box-shadow:var(--shadow-sm);
+}
+.acct-search-wrap{position:relative;flex:1 1 260px;min-width:180px;max-width:420px}
+.acct-search{
+  width:100%;min-height:34px;padding:7px 12px;
+  background:var(--panel2);border:1px solid var(--line);border-radius:999px;
+  color:var(--fg);font-size:12.5px;
+}
+.acct-search:hover{background:var(--panel);border-color:var(--line-hover)}
+.acct-search:focus{background:var(--panel);outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.acct-filter-pills{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;padding:4px;background:var(--panel2);border:1px solid var(--line);border-radius:999px}
+.acct-filter-pill{
+  min-height:28px;padding:5px 13px;border-radius:999px;
+  border:1px solid transparent;background:transparent;color:var(--dim);
+  font-size:12px;font-weight:600;box-shadow:none;
+}
+.acct-filter-pill:hover{background:var(--panel);color:var(--fg);box-shadow:none}
+.acct-filter-pill:focus-visible{outline:none;box-shadow:0 0 0 3px var(--accent-soft)}
+.acct-filter-pill.active{
+  background:var(--accent-soft);color:var(--accent);
+  border-color:var(--accent);border-color:color-mix(in srgb, var(--accent) 24%, transparent);
+  box-shadow:none;
+}
+.acct-filter-count{margin-left:auto;font-size:11.5px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* ---- tables ---- */
+th,td{padding:10px 12px}
+thead th{font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--dim);background:var(--panel2)}
+tbody tr{transition:background .12s ease}
+tbody tr:hover{background:var(--panel2)}
+.table-wrap{border-radius:12px}
+
+/* ---- account table: wider account column, readable names & uid ---- */
+@media (min-width:641px){
+  table.account-cards{min-width:1500px}
+  table.account-cards th:nth-child(2),table.account-cards td:nth-child(2){width:340px}
+  table.account-cards td{padding-top:10px;padding-bottom:10px}
+  table.account-cards td[data-label="账号"]{padding-top:10px;padding-bottom:10px}
+  table.account-cards td.acct-actions{background:var(--panel);min-width:272px;width:272px;box-shadow:-8px 0 12px -10px rgba(17,24,39,.25)}
+  table.account-cards tbody tr:hover td.acct-actions{background:var(--panel2)}
+  /* 表头 th 带内联 width:232px，固定布局下它会决定整列宽度；用 !important 覆盖才能让操作列真正变宽。 */
+  table.account-cards th:last-child{background:var(--panel2);min-width:272px;width:272px!important;box-shadow:-8px 0 12px -10px rgba(17,24,39,.25)}
+}
+.acct-name-row{flex-wrap:wrap;align-items:center;gap:4px 6px}
+.acct-name{
+  white-space:normal;overflow:visible;text-overflow:clip;
+  overflow-wrap:anywhere;word-break:break-word;
+  min-width:0;flex:0 1 auto;max-width:100%;line-height:1.35;
+}
+.acct-meta{
+  white-space:normal;overflow:visible;text-overflow:clip;
+  overflow-wrap:anywhere;word-break:break-word;
+  line-height:1.55;margin-top:3px;
+}
+.acct-uid-copy{
+  appearance:none;min-height:0;max-width:100%;margin:0;padding:0;border:0;border-bottom:1px dashed transparent;
+  border-radius:0;background:transparent;box-shadow:none;
+  font:inherit;color:inherit;cursor:copy;white-space:normal;overflow-wrap:anywhere;word-break:break-word;text-align:left;
+  transition:color .14s ease, border-color .14s ease, background .14s ease;
+}
+.acct-uid-copy:hover{color:var(--accent);border-bottom-color:var(--accent);background:transparent;box-shadow:none}
+.acct-uid-copy:focus-visible{outline:none;color:var(--accent);border-radius:4px;box-shadow:0 0 0 2px var(--accent-soft)}
+.acct-err{max-width:100%}
+
+/* ---- badges / pills: soft tinted capsules ---- */
+.badge{
+  display:inline-flex;align-items:center;gap:4px;
+  padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;line-height:1.35;
+  background:var(--panel2);border:1px solid var(--line);color:var(--dim);white-space:nowrap;
+}
+.badge.ok{color:var(--accent2);background:var(--accent2-soft);border-color:var(--accent2);border-color:color-mix(in srgb, var(--accent2) 32%, transparent)}
+.badge.s{color:var(--accent);background:var(--accent-soft);border-color:var(--accent);border-color:color-mix(in srgb, var(--accent) 30%, transparent)}
+.badge.warn{color:var(--warn);background:var(--warn-soft);border-color:var(--warn);border-color:color-mix(in srgb, var(--warn) 34%, transparent)}
+.badge.bad{color:var(--bad);background:var(--bad-soft);border-color:var(--bad);border-color:color-mix(in srgb, var(--bad) 34%, transparent)}
+.badge.off{color:var(--dim);background:var(--panel2);border-color:var(--line)}
+.badge.mini{padding:2px 7px;font-size:10px}
+[data-theme="dark"] .badge.ok{color:var(--accent2);background:var(--accent2-soft);border-color:color-mix(in srgb, var(--accent2) 36%, transparent)}
+[data-theme="dark"] .badge.s{color:var(--accent);background:var(--accent-soft);border-color:color-mix(in srgb, var(--accent) 36%, transparent)}
+[data-theme="dark"] .badge.warn{color:var(--warn);background:var(--warn-soft);border-color:color-mix(in srgb, var(--warn) 38%, transparent)}
+[data-theme="dark"] .badge.bad{color:var(--bad);background:var(--bad-soft);border-color:color-mix(in srgb, var(--bad) 38%, transparent)}
+[data-theme="dark"] .badge.off{color:var(--dim);background:var(--panel2);border-color:var(--line)}
+.realm-badge-intl{color:var(--accent);background:var(--accent-soft);border:1px solid var(--accent);border-color:color-mix(in srgb, var(--accent) 30%, transparent);padding:2px 9px;border-radius:999px;font-size:11px;font-weight:600}
+.realm-badge-cn{color:var(--bad);background:var(--bad-soft);border:1px solid var(--bad);border-color:color-mix(in srgb, var(--bad) 30%, transparent);padding:2px 9px;border-radius:999px;font-size:11px;font-weight:600}
+[data-theme="dark"] .realm-badge-intl{color:var(--accent);background:var(--accent-soft);border-color:color-mix(in srgb, var(--accent) 36%, transparent)}
+[data-theme="dark"] .realm-badge-cn{color:var(--bad);background:var(--bad-soft);border-color:color-mix(in srgb, var(--bad) 36%, transparent)}
+.cool-pill{color:var(--warn);background:var(--warn-soft);border:1px solid var(--warn);border-color:color-mix(in srgb, var(--warn) 36%, transparent)}
+[data-theme="dark"] .cool-pill{color:var(--warn);background:var(--warn-soft);border-color:color-mix(in srgb, var(--warn) 40%, transparent)}
+
+/* ---- modal / toast / empty / logs ---- */
+.modal-mask{background:var(--overlay-mask);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+[data-theme="dark"] .modal-mask{background:var(--overlay-mask)}
+.modal{border-radius:18px;box-shadow:0 24px 60px -18px rgba(15,23,42,.38), 0 4px 14px rgba(15,23,42,.10)}
+.modal-hd{padding:16px 22px;background:var(--panel);border-bottom:1px solid var(--line)}
+.modal-hd h2{font-size:15px;font-weight:700;color:var(--fg)}
+.modal-bd{padding:20px 22px}
+.modal-ft{padding:14px 22px;background:var(--panel2);border-top:1px solid var(--line);border-radius:0 0 18px 18px}
+#toastBox>div{border-radius:12px!important;box-shadow:var(--shadow-md)!important}
+.empty{padding:36px 16px;color:var(--dim);font-size:13px;line-height:1.7}
+#logTerminalBody{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.65;scrollbar-color:var(--terminal-border) transparent}
+.log-line{border-radius:6px;padding:3px 8px}
+
+/* ---- page sidebar (desktop only; JS untouched) ---- */
+@media (min-width:861px){
+  .main-page.page-nav-on > .page-sidebar{
+    background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    padding:12px;box-shadow:var(--shadow);
+  }
+  .page-sidebar-title{font-size:10.5px;letter-spacing:.08em;padding:6px 10px 10px}
+  .page-nav{gap:3px}
+  .page-nav-item{
+    border-radius:10px;padding:9px 11px;font-size:13px;
+    border:1px solid transparent;color:var(--dim);
+    transition:background .16s ease, color .16s ease, border-color .16s ease;
+  }
+  .page-nav-item:hover{background:var(--panel2);color:var(--fg)}
+  .page-nav-item.active{
+    background:var(--accent-soft);color:var(--accent);
+    border-color:var(--accent);border-color:color-mix(in srgb, var(--accent) 22%, transparent);
+    box-shadow:inset 2px 0 0 var(--accent);font-weight:600;
+  }
+  button.page-nav-top{
+    border-radius:10px;background:var(--panel2);border:1px solid var(--line);color:var(--fg);
+    box-shadow:none;
+  }
+  button.page-nav-top:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft);box-shadow:none}
+  .page-sidebar-toggle{border-radius:8px;border-color:var(--line);background:var(--panel2);color:var(--dim)}
+  .page-sidebar-toggle:hover{border-color:var(--accent);color:var(--accent)}
+}
+
+/* ---- small screens: preserve existing responsive geometry ---- */
+@media (max-width:640px){
+  header{padding:10px 12px;gap:8px}
+  main{padding:16px 12px 60px}
+  section{padding:14px;border-radius:12px}
+  .gh-link,.hdr-icon-btn,.theme-btn{width:36px;height:36px}
+  .lang-btn{min-width:36px;height:36px}
+  .toolbar{gap:8px;padding:8px;border-radius:12px}
+  .tb-group{padding:3px;border-radius:10px}
+  .modal{border-radius:14px}
+  .modal-hd{padding:12px 14px}
+  .modal-bd{padding:14px}
+  .modal-ft{padding:12px 14px;border-radius:0 0 14px 14px}
+  .acct-filter-bar{padding:8px;gap:8px;border-radius:12px}
+  .acct-search-wrap{flex:1 1 100%;max-width:none;min-width:0}
+  .acct-filter-pills{width:100%;justify-content:flex-start;border-radius:12px}
+  .acct-filter-pill{min-height:32px}
+  .acct-filter-count{margin-left:0}
+  .acct-uid-copy{min-height:30px;padding:5px 2px;margin:-5px 0}
+  .card{padding:12px 14px}
+  .card .v{font-size:22px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}
+  .card,.card:hover,.main-nav-btn,.main-nav-btn:hover,.gh-link,.gh-link:hover,.hdr-icon-btn,.hdr-icon-btn:hover,
+  .theme-btn,.theme-btn:hover,.lang-btn,.lang-btn:hover,.acct-filter-pill,.acct-filter-pill:hover,
+  .page-nav-item,.page-nav-item:hover,button,.btn,tbody tr,.acct-uid-copy{transition:none!important;transform:none!important}
+}
+</style>
+<style id="wb-settings-refresh">
+/* ============================================================
+   Stage 2: settings page category grouping, sticky dock & search.
+   Scoped to #pageSettings / .settings-* / .page-nav-group so the
+   stage 1 rules and their asserted source strings stay untouched.
+   ============================================================ */
+#pageSettings .settings-dock{
+  position:relative;z-index:4;
+  display:flex;flex-direction:column;gap:8px;
+  margin:0 0 16px;padding:10px 12px;
+  background:var(--panel);border:1px solid var(--line);border-radius:14px;
+  box-shadow:var(--shadow-sm);min-width:0;
+}
+@media (min-width:861px){
+  #pageSettings .settings-dock{
+    position:sticky;top:var(--page-nav-top,84px);z-index:5;
+    background:var(--header-bg);
+    background:color-mix(in srgb, var(--panel) 84%, transparent);
+    -webkit-backdrop-filter:blur(16px) saturate(140%);
+    backdrop-filter:blur(16px) saturate(140%);
+    box-shadow:var(--shadow);
+  }
+}
+#pageSettings .settings-dock-row{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;
+}
+#pageSettings .settings-dock-label{
+  font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--dim);white-space:nowrap;
+}
+#pageSettings .settings-dock-pills{
+  display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-width:0;
+  padding:3px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;
+}
+#pageSettings .settings-dock-pill{
+  min-height:28px;padding:4px 12px;border-radius:999px;
+  border:1px solid transparent;background:transparent;color:var(--dim);
+  font-size:12px;font-weight:600;line-height:1.35;box-shadow:none;white-space:nowrap;
+  transition:background .16s ease, color .16s ease, border-color .16s ease;
+}
+#pageSettings .settings-dock-pill:hover{background:var(--panel);color:var(--fg);box-shadow:none}
+#pageSettings .settings-dock-pill:focus-visible{
+  outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);
+}
+#pageSettings .settings-dock-pill.active{
+  background:var(--accent-soft);color:var(--accent);
+  border-color:var(--accent);border-color:color-mix(in srgb, var(--accent) 24%, transparent);
+  box-shadow:none;
+}
+#pageSettings .settings-dock-search{
+  display:flex;align-items:center;gap:6px;flex:1 1 280px;
+  min-width:200px;margin-left:auto;flex-wrap:wrap;
+}
+#pageSettings .settings-search-input{
+  flex:1 1 150px;min-width:110px;min-height:30px;padding:4px 12px;
+  border-radius:999px;font-size:12.5px;
+  background:var(--panel);border:1px solid var(--line);color:var(--fg);
+}
+#pageSettings .settings-search-input::-webkit-search-cancel-button{display:none}
+#pageSettings .settings-search-input:hover{background:var(--panel);border-color:var(--line-hover)}
+#pageSettings .settings-search-input:focus{
+  outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);
+}
+#pageSettings .settings-search-clear{
+  flex:0 0 auto;width:24px;height:24px;min-height:0;padding:0;border-radius:50%;
+  display:inline-flex;align-items:center;justify-content:center;
+  border:1px solid var(--line);background:var(--panel2);color:var(--dim);
+  font-size:13px;line-height:1;box-shadow:none;
+}
+#pageSettings .settings-search-clear:hover{
+  color:var(--fg);border-color:var(--line-hover);background:var(--panel);box-shadow:none;
+}
+#pageSettings .settings-search-clear:focus-visible{
+  outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);
+}
+#pageSettings .settings-search-count{
+  flex:0 1 auto;min-width:0;font-size:11.5px;color:var(--dim);
+  font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere;
+}
+#pageSettings .settings-empty{
+  margin:0 0 16px;padding:28px 16px;text-align:center;
+  border:1px dashed var(--line);border-radius:var(--radius-card);
+  background:var(--panel);color:var(--dim);font-size:13px;
+}
+#pageSettings .settings-group{margin:0 0 26px;min-width:0}
+#pageSettings .settings-group:last-child{margin-bottom:0}
+#pageSettings .settings-group-head{
+  display:flex;flex-direction:column;gap:4px;
+  margin:6px 0 14px;padding:0 2px 10px;
+  border-bottom:1px solid var(--line);
+}
+#pageSettings .settings-group-title-row{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;
+}
+#pageSettings .settings-group-title{
+  margin:0;font-size:15px;font-weight:600;letter-spacing:.01em;
+  color:var(--fg);line-height:1.35;
+}
+#pageSettings .settings-group-count{
+  display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;
+  background:var(--panel2);border:1px solid var(--line);color:var(--dim);
+  font-size:10.5px;font-weight:600;line-height:1.5;white-space:nowrap;
+}
+#pageSettings .settings-group-desc{font-size:12px;color:var(--dim);line-height:1.55}
+#pageSettings .settings-group > section{margin-bottom:18px}
+#pageSettings .settings-group > section:last-of-type{margin-bottom:0}
+
+/* 左侧本页导航中的分类标签（仅带 data-settings-group 的页面生成） */
+.page-nav-group{
+  font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--dim);line-height:1.4;padding:8px 10px 3px;user-select:none;
+}
+.page-nav-group:first-child{padding-top:2px}
+
+@media (max-width:860px){
+  .page-nav-group{flex:0 0 auto;white-space:nowrap;align-self:center;padding:0 4px}
+  #pageSettings .settings-dock-pills{
+    flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;
+    max-width:100%;scrollbar-width:thin;
+  }
+  #pageSettings .settings-dock-search{flex:1 1 100%;min-width:0;margin-left:0}
+}
+@media (max-width:640px){
+  #pageSettings .settings-dock{padding:8px;gap:6px;border-radius:12px}
+  #pageSettings .settings-dock-label{display:none}
+  #pageSettings .settings-dock-row{gap:6px}
+  #pageSettings .settings-dock-pill{min-height:30px;padding:5px 11px}
+  #pageSettings .settings-search-count{flex-basis:100%;white-space:normal;overflow-wrap:anywhere}
+  #pageSettings .settings-group{margin-bottom:20px}
+  #pageSettings .settings-group-title{font-size:15px}
+}
+@media (prefers-reduced-motion:reduce){
+  #pageSettings .settings-dock-pill{transition:none!important}
+}
+</style>
 <script>
 /* Runs before <body> is parsed, so the page the user last had is the
    first one painted. Kept inline and dependency-free on purpose: an
@@ -1305,12 +1787,12 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
   var THEME_KEY = 'wb-theme';
   var THEME_STYLE_KEY = 'wb-theme-style';
   var THEME_STYLES = {
-    claude: {label:'Claude', light:{"--bg":"#efebe0","--panel":"#ffffff","--panel2":"#e9e5d6","--panel3":"#e0dbc9","--line":"#d5cfbc","--line-hover":"#c5bfab","--fg":"#1f1e1b","--dim":"#625f57","--dim-light":"#87847a","--accent":"#a14427","--accent-hover":"#8a3a20","--accent-soft":"rgba(161,68,39,.09)","--accent-selected-bg":"rgba(161,68,39,.14)","--accent2":"#497035","--accent2-soft":"rgba(73,112,53,.12)","--warn":"#a0691c","--warn-soft":"rgba(183,121,31,.12)","--think":"#7d5c8a","--think-soft":"rgba(125,92,138,.10)","--bad":"#b5473b","--bad-soft":"rgba(181,71,59,.09)","--shadow-sm":"0 1px 2px 0 rgba(31,30,27,.05)","--shadow":"0 1px 2px 0 rgba(31,30,27,.05),0 4px 14px rgba(31,30,27,.04)","--shadow-md":"0 2px 6px 0 rgba(31,30,27,.06),0 12px 32px rgba(31,30,27,.09)","--header-bg":"rgba(239,235,224,.92)","--hm0":"#ece6db","--hm1":"#f3d5c1","--hm2":"#e8a98a","--hm3":"#d6846a","--hm4":"#b4533a"}, dark:{"--bg":"#1f1e1b","--panel":"#2d2c25","--panel2":"#38362f","--panel3":"#433f37","--line":"#4f4b42","--line-hover":"#5d584e","--fg":"#edebe3","--dim":"#a5a29a","--dim-light":"#9c9a90","--accent":"#e88a68","--accent-hover":"#f0967a","--accent-soft":"rgba(232,138,104,.14)","--accent-selected-bg":"rgba(232,138,104,.18)","--accent2":"#8fae78","--accent2-soft":"rgba(143,174,120,.15)","--warn":"#d9b25f","--warn-soft":"rgba(217,178,95,.15)","--think":"#bfa3cc","--think-soft":"rgba(191,163,204,.15)","--bad":"#d97b72","--bad-soft":"rgba(217,123,114,.15)","--shadow-sm":"0 1px 2px 0 rgba(0,0,0,.25)","--shadow":"0 1px 2px 0 rgba(0,0,0,.25),0 4px 14px rgba(0,0,0,.25)","--shadow-md":"0 2px 6px 0 rgba(0,0,0,.3),0 12px 32px rgba(0,0,0,.4)","--header-bg":"rgba(31,30,27,.92)","--hm0":"#2b2924","--hm1":"#3d352e","--hm2":"#5a3e30","--hm3":"#8a5a45","--hm4":"#c97250"}},
+    claude: {label:'Claude', light:{"--bg":"#f2f4f7","--panel":"#ffffff","--panel2":"#e9edf2","--panel3":"#dfe5ec","--line":"#dbe0e6","--line-hover":"#c2cad4","--fg":"#111827","--dim":"#606876","--dim-light":"#8a94a3","--accent":"#1368d8","--accent-hover":"#0f55b5","--accent-soft":"rgba(19,104,216,.10)","--accent-selected-bg":"rgba(19,104,216,.14)","--accent2":"#287a51","--accent2-soft":"rgba(40,122,81,.11)","--warn":"#925e0d","--warn-soft":"rgba(146,94,13,.11)","--think":"#5b54c4","--think-soft":"rgba(91,84,196,.10)","--bad":"#c73838","--bad-soft":"rgba(199,56,56,.10)","--shadow-sm":"0 1px 2px 0 rgba(17,24,39,.06)","--shadow":"0 1px 2px 0 rgba(17,24,39,.05),0 4px 12px rgba(17,24,39,.06)","--shadow-md":"0 2px 8px 0 rgba(17,24,39,.07),0 16px 40px rgba(17,24,39,.09)","--header-bg":"rgba(242,244,247,.86)","--hm0":"#e7ecf2","--hm1":"#cfe0f5","--hm2":"#9ec4ea","--hm3":"#4d93d6","--hm4":"#1368d8"}, dark:{"--bg":"#1e2129","--panel":"#252931","--panel2":"#2b303a","--panel3":"#343a45","--line":"#40454f","--line-hover":"#525a66","--fg":"#cad0d8","--dim":"#9097a2","--dim-light":"#6e7682","--accent":"#4196d2","--accent-hover":"#5aa9e0","--accent-soft":"rgba(65,150,210,.16)","--accent-selected-bg":"rgba(65,150,210,.24)","--accent2":"#46a77b","--accent2-soft":"rgba(70,167,123,.16)","--warn":"#c28c2e","--warn-soft":"rgba(194,140,46,.16)","--think":"#a08bd8","--think-soft":"rgba(160,139,216,.16)","--bad":"#e07070","--bad-soft":"rgba(224,112,112,.16)","--shadow-sm":"0 1px 2px 0 rgba(0,0,0,.30)","--shadow":"0 1px 2px 0 rgba(0,0,0,.28),0 6px 18px rgba(0,0,0,.22)","--shadow-md":"0 4px 12px 0 rgba(0,0,0,.32),0 18px 44px rgba(0,0,0,.38)","--header-bg":"rgba(30,33,41,.86)","--hm0":"#2b303a","--hm1":"#26384a","--hm2":"#2f506e","--hm3":"#377aad","--hm4":"#5aa9e0"}},
     material: {label:'Material', light:{"--bg":"#fefbff","--panel":"#ffffff","--panel2":"#f5eff7","--panel3":"#ece6f0","--line":"#cac4d0","--line-hover":"#b4aab8","--fg":"#1d1b20","--dim":"#5b5b66","--dim-light":"#767680","--accent":"#6750a4","--accent-hover":"#4f378b","--accent-soft":"#eaddff","--accent-selected-bg":"#e8def8","--accent2":"#006a60","--accent2-soft":"#ccfbee","--warn":"#7e5260","--bad":"#b3261e","--bad-soft":"#f9dedc","--think":"#5e5891","--think-soft":"#e5dffa","--shadow-sm":"0 1px 2px 0 rgba(29,27,32,.15)","--shadow":"0 1px 2px 0 rgba(29,27,32,.18),0 1px 3px 1px rgba(29,27,32,.10)","--shadow-md":"0 2px 4px -1px rgba(29,27,32,.12),0 4px 6px 1px rgba(29,27,32,.10)","--header-bg":"rgba(254,251,255,.94)","--hm0":"#e8def8","--hm1":"#d3c2f1","--hm2":"#b8a1ec","--hm3":"#9a82e3","--hm4":"#6750a4"}, dark:{"--bg":"#141218","--panel":"#211f26","--panel2":"#2b2930","--panel3":"#36343b","--line":"#49454f","--line-hover":"#5b5963","--fg":"#e6e1e5","--dim":"#c4c5d0","--dim-light":"#928f9a","--accent":"#d0bcff","--accent-hover":"#b9a4fa","--accent-soft":"rgba(208,188,255,.24)","--accent-selected-bg":"rgba(208,188,255,.30)","--accent2":"#4ecdb4","--accent2-soft":"rgba(78,205,180,.24)","--warn":"#f2b8b4","--bad":"#f2b8b4","--bad-soft":"rgba(242,184,180,.24)","--think":"#cfc4f7","--think-soft":"rgba(207,196,247,.18)","--shadow-sm":"0 1px 2px 0 rgba(0,0,0,.30)","--shadow":"0 1px 2px 0 rgba(0,0,0,.40),0 1px 3px 1px rgba(0,0,0,.30)","--shadow-md":"0 2px 4px -1px rgba(0,0,0,.45),0 4px 6px 1px rgba(0,0,0,.32)","--header-bg":"rgba(20,18,24,.88)","--hm0":"#2b2930","--hm1":"#332e44","--hm2":"#3d3460","--hm3":"#4d4080","--hm4":"#d0bcff"}},
     miuix: {label:'MiuiX', light:{"--bg":"#f6f7fa","--panel":"#ffffff","--panel2":"#eef0f4","--panel3":"#e2e6ee","--line":"#dde1e8","--line-hover":"#c9d0db","--fg":"#1f2024","--dim":"#5f6671","--dim-light":"#8c93a0","--accent":"#ff5c00","--accent-hover":"#ff7a33","--accent-soft":"rgba(255,92,0,.10)","--accent-selected-bg":"rgba(255,92,0,.18)","--accent2":"#07c160","--accent2-soft":"rgba(7,193,96,.12)","--warn":"#d48200","--bad":"#e53935","--bad-soft":"rgba(229,57,53,.10)","--think":"#7c4dff","--think-soft":"rgba(124,77,255,.10)","--shadow-sm":"0 1px 2px 0 rgba(31,32,36,.05)","--shadow":"0 2px 6px 0 rgba(31,32,36,.08)","--shadow-md":"0 6px 16px 0 rgba(31,32,36,.10)","--header-bg":"rgba(255,255,255,.85)","--hm0":"#ffece0","--hm1":"#ffd0b8","--hm2":"#ffb085","--hm3":"#ff8c4a","--hm4":"#ff5c00"}, dark:{"--bg":"#0e0f12","--panel":"#191b1f","--panel2":"#22252b","--panel3":"#2a2d34","--line":"#2e3239","--line-hover":"#3a3f48","--fg":"#f0f1f4","--dim":"#9aa0aa","--dim-light":"#7a8090","--accent":"#ff7a33","--accent-hover":"#ff9056","--accent-soft":"rgba(255,122,51,.18)","--accent-selected-bg":"rgba(255,122,51,.26)","--accent2":"#3ed984","--accent2-soft":"rgba(62,217,132,.20)","--warn":"#ffb852","--bad":"#ff6f6f","--bad-soft":"rgba(255,111,111,.16)","--think":"#a78bff","--think-soft":"rgba(167,139,255,.18)","--shadow-sm":"0 1px 2px 0 rgba(0,0,0,.40)","--shadow":"0 2px 6px 0 rgba(0,0,0,.55)","--shadow-md":"0 6px 18px 0 rgba(0,0,0,.60)","--header-bg":"rgba(14,15,18,.78)","--hm0":"#22252b","--hm1":"#332820","--hm2":"#4a2c20","--hm3":"#5c3220","--hm4":"#ff7a33"}}
   };
   window.__WB_THEME_STYLES__ = THEME_STYLES;
-  var STYLE_GEOMETRY = {claude:12, material:14, miuix:20};
+  var STYLE_GEOMETRY = {claude:16, material:14, miuix:20};
   Object.keys(THEME_STYLES).forEach(function(id){
     ['light','dark'].forEach(function(mode){
       var v=THEME_STYLES[id][mode];
@@ -2135,6 +2617,12 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
 '启用更稳的会话键': 'Enable stable key',
 '已启用：会话键包含首条回复': 'On: the key includes the first reply',
 '已关闭：会话键只用前两条消息': 'Off: the key uses the first two messages',
+'长对话粘滞上限': 'Long-conversation sticky cap',
+'会话消息数超过该值后不再固定粘滞在同一个账号，而是在一个小页内轮转，以降低超大请求断连；设得越高越保前缀缓存，越低越稳。0 表示不限制（始终粘滞）。当前默认 400。': 'Once a conversation has more messages than this, it is no longer pinned to one account; it rotates over a small page instead, reducing disconnects on oversized requests. Higher keeps more of the prefix cache; lower is steadier. 0 means no limit (always sticky). The current default is 400.',
+'最大消息数': 'Max messages',
+'(不限制)': '(unlimited)',
+'已保存：长对话粘滞上限 ': 'Saved: long-conversation sticky cap ',
+'已关闭长对话上限（始终粘滞）': 'Long-conversation cap off (always sticky)',
     '上游响应头超时': 'Upstream response-header timeout',
     '单次尝试等上游返回响应头的上限（秒）。拿到响应头之前网关不会向客户端发出任何字节，所以这个值就是客户端要空等的时长：设得比客户端的首字节预算还大时，客户端会先断开（表现为 499 / 首字节迟迟不返回），而网关仍会按这个上限继续换账号重试。默认 120。': 'How long one attempt may wait for the upstream to send response headers (seconds). Nothing is sent to the client before those headers arrive, so this is exactly how long the client can end up waiting: set it above the client\'s first-byte budget and the client disconnects first (seen as a 499, or a first byte that never comes) while the gateway keeps retrying on the next account under the same limit. Default 120.',
     '调小的代价：上游偶尔确实算得慢的正常请求会被提前判失败、换账号重试，多消耗一次额度。建议不高于客户端的首字节预算。': 'The cost of lowering it: a normal request the upstream genuinely takes a long time to compute is failed early and retried on another account, spending one more unit of quota. Prefer a value no higher than the client\'s first-byte budget.',
@@ -3025,6 +3513,34 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     "登录成功后自动绑定到该代理槽；重新生成链接会按新选择发起。": "The new account binds to this slot on sign-in; regenerating the link uses the new choice.",
     " 绑定代理槽 ": " bound to proxy slot ",
     "面板密码与界面语言、API Key 与出口绑定、代理槽与限额、Mihomo、价格估算、出站身份与本地网络工具。": "Panel password and UI language, API Keys and exit binding, proxy slots and quotas, Mihomo, price estimation, outbound identity and local web tools.",
+    // 账号搜索 / 筛选条与 UID 复制（阶段一）。
+    "搜索昵称 / UID / 来源 / 备注": "Search nickname / UID / source / note",
+    "搜索账号": "Search accounts",
+    "状态筛选": "Status filter",
+    "清除筛选": "Clear filter",
+    "没有符合筛选条件的账号": "No accounts match the filter",
+    "点击复制完整账号 ID": "Click to copy the full account ID",
+    "显示 ": "Showing ",
+    // 设置页分类聚合、分类 Dock 与搜索（阶段二）。
+    "设置分类": "Settings categories",
+    "搜索设置项": "Search settings",
+    "清除搜索": "Clear search",
+    "无匹配的设置项": "No matching settings",
+    "基础与访问": "Basics & access",
+    "接口与模型": "API & models",
+    "账号与积分": "Accounts & credits",
+    "调度与稳定性": "Scheduling & reliability",
+    "任务与签到": "Tasks & check-in",
+    "系统与维护": "System & maintenance",
+    "面板访问、界面语言、页签显示与窗口尺寸等基础体验。": "Panel access, UI language, tab visibility and window sizing.",
+    "API Key、模型价格、接口协议、模型过滤与出站身份。": "API keys, model pricing, API protocols, model filters and outbound identity.",
+    "账号代理槽、限额、临期轮换与数据用途声明。": "Account proxy slots, limits, expiry rotation and data-use notice.",
+    "出站身份切换、用量调度、额度探针、超时与并发保护。": "Outbound identity switching, usage scheduling, quota probes, timeouts and concurrency guards.",
+    "国际版签到、防风控与每日活跃打卡。": "Global check-in, anti-risk controls and daily activity.",
+    "用量聚合保留、日志落库、更新与版本维护。": "Usage aggregation retention, log persistence, updates and version rollback.",
+    " 个设置项": " settings",
+    "匹配 ": "Matching ",
+    " 项": " items",
   };
   var HANT_PHRASES = {
     "API 等价花费": "API 等價花費",
@@ -3522,6 +4038,15 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     "传输类失败与 502/503/504 改记在「出口」而不是账号上：同一个出口的账号共用一个计数器，退避是秒级（1 秒起、翻倍、封顶 15 秒、带抖动），任一次成功即清零；账号级熔断（30 分钟起、翻倍到 6 小时）不再被一次链路抖动触发。500 与 401/403/429 仍走原路径。默认关闭。": "傳輸類失敗與 502/503/504 改記在「出口」而不是帳號上：同一個出口的帳號共用一個計數器，退避是秒級（1 秒起、翻倍、封頂 15 秒、帶抖動），任一次成功即清零；帳號級熔斷（30 分鐘起、翻倍到 6 小時）不再被一次鏈路抖動觸發。500 與 401/403/429 仍走原路徑。預設關閉。",
     "已启用：出口级瞬时失败退避": "已啟用：出口級瞬時失敗退避",
     "已关闭出口级瞬时失败退避": "已關閉出口級瞬時失敗退避",
+    "长对话粘滞上限": "長對話粘滯上限",
+    "会话消息数超过该值后不再固定粘滞在同一个账号，而是在一个小页内轮转，以降低超大请求断连；设得越高越保前缀缓存，越低越稳。0 表示不限制（始终粘滞）。当前默认 400。": "會話訊息數超過該值後不再固定粘滯在同一個帳號，而是在一個小頁內輪轉，以降低超大請求斷連；設得越高越保前綴快取，越低越穩。0 表示不限制（始終粘滯）。目前預設 400。",
+    "最大消息数": "最大訊息數",
+    "(不限制)": "(不限制)",
+    "(自定义：": "(自訂：",
+    "(默认：": "(預設：",
+    "请填写 0 或正整数": "請填寫 0 或正整數",
+    "已保存：长对话粘滞上限 ": "已儲存：長對話粘滯上限 ",
+    "已关闭长对话上限（始终粘滞）": "已關閉長對話上限（始終粘滯）",
     "上游响应头超时": "上游回應標頭逾時",
     "单次尝试等上游返回响应头的上限（秒）。拿到响应头之前网关不会向客户端发出任何字节，所以这个值就是客户端要空等的时长：设得比客户端的首字节预算还大时，客户端会先断开（表现为 499 / 首字节迟迟不返回），而网关仍会按这个上限继续换账号重试。默认 120。": "單次嘗試等上游回傳回應標頭的上限（秒）。拿到回應標頭之前閘道不會向客戶端發出任何位元組，所以這個值就是客戶端要空等的時長：設得比客戶端首位元組預算還大時，客戶端會先斷開（表現為 499 / 首位元組遲遲不返回），而閘道仍會按這個上限繼續換帳號重試。預設 120。",
     "调小的代价：上游偶尔确实算得慢的正常请求会被提前判失败、换账号重试，多消耗一次额度。建议不高于客户端的首字节预算。": "調小的代價：上游偶爾確實算得慢的正常請求會被提前判失敗、換帳號重試，多消耗一次額度。建議不高於客戶端的首位元組預算。",
@@ -3803,6 +4328,38 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     "登录成功后自动绑定到该代理槽；重新生成链接会按新选择发起。": "登入成功後自動繫結到該代理槽；重新產生連結會按新選擇發起。",
     " 绑定代理槽 ": " 繫結代理槽 ",
     "面板密码与界面语言、API Key 与出口绑定、代理槽与限额、Mihomo、价格估算、出站身份与本地网络工具。": "面板密碼與介面語言、API Key 與出口繫結、代理槽與限額、Mihomo、價格估算、出站身份與本地網路工具。",
+    // 账号搜索 / 筛选条与 UID 复制（阶段一）。
+    "搜索昵称 / UID / 来源 / 备注": "搜尋暱稱 / UID / 來源 / 備註",
+    "搜索账号": "搜尋帳號",
+    "状态筛选": "狀態篩選",
+    "清除筛选": "清除篩選",
+    "没有符合筛选条件的账号": "沒有符合篩選條件的帳號",
+    "点击复制完整账号 ID": "點擊複製完整帳號 ID",
+    "显示 ": "顯示 ",
+    "已禁用": "已停用",
+    "异常": "異常",
+    "可用": "可用",
+    "全部": "全部",
+    // 設定頁分類聚合、分類 Dock 與搜尋（階段二）。
+    "设置分类": "設定分類",
+    "搜索设置项": "搜尋設定項",
+    "清除搜索": "清除搜尋",
+    "无匹配的设置项": "沒有符合的設定項",
+    "基础与访问": "基礎與存取",
+    "接口与模型": "介面與模型",
+    "账号与积分": "帳號與積分",
+    "调度与稳定性": "排程與穩定性",
+    "任务与签到": "任務與簽到",
+    "系统与维护": "系統與維護",
+    "面板访问、界面语言、页签显示与窗口尺寸等基础体验。": "面板存取、介面語言、頁籤顯示與視窗尺寸等基礎體驗。",
+    "API Key、模型价格、接口协议、模型过滤与出站身份。": "API Key、模型價格、介面協定、模型過濾與出站身分。",
+    "账号代理槽、限额、临期轮换与数据用途声明。": "帳號代理槽、限額、臨期輪換與資料用途宣告。",
+    "出站身份切换、用量调度、额度探针、超时与并发保护。": "出站身分切換、用量排程、額度探針、逾時與並行保護。",
+    "国际版签到、防风控与每日活跃打卡。": "國際版簽到、防風控與每日活躍打卡。",
+    "用量聚合保留、日志落库、更新与版本维护。": "用量聚合保留、日誌落庫、更新與版本維護。",
+    " 个设置项": " 個設定項",
+    "匹配 ": "符合 ",
+    " 项": " 項",
   };
   var HANT_TERMS = {"下拉菜单":"下拉選單","任务":"任務","会话":"會話","余额":"餘額","保存":"儲存","信息":"資訊","内存":"記憶體","凭证":"憑證","删除":"刪除","刷新":"重新整理","加载":"載入","启用":"啟用","响应":"回應","在线":"線上","复制":"複製","失败":"失敗","导入":"匯入","导出":"匯出","当前":"目前","按钮":"按鈕","搜索":"搜尋","支持":"支援","数据":"資料","文件":"檔案","日志":"日誌","权限":"權限","添加":"新增","用户":"使用者","登录":"登入","禁用":"停用","积分":"積分","端口":"埠","筛选":"篩選","粘贴":"貼上","统计":"統計","缓存":"快取","编辑":"編輯","网关":"閘道","网络":"網路","视频":"影片","计划":"計畫","设置":"設定","请求":"請求","账号":"帳號","账户":"帳戶","质量":"品質","软件":"軟體","输入框":"輸入框","运行":"執行","链接":"連結","错误":"錯誤","队列":"佇列","页面":"頁面","默认":"預設"};
   Object.keys(HANT_TERMS).forEach(function(k){ HANT_PHRASES[k] = HANT_TERMS[k]; });
@@ -4060,7 +4617,10 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     [/第 (\d+) \/ (\d+) 页 · 共 ([\d,]+) 条记录/, function(m, a, b, c){ return 'Page ' + a + ' / ' + b + ' · ' + c + ' records'; }],
     [/共 (\d+) 个，启用 (\d+) 个/, function(m, a, b){ return a + ' total, ' + b + ' enabled'; }],
     [/含失败共 ([\d,]+) 次/, function(m, n){ return n + ' calls including failures'; }],
-    [/失败 ([\d,]+) 次/, function(m, n){ return n + ' failed'; }]
+    [/失败 ([\d,]+) 次/, function(m, n){ return n + ' failed'; }],
+    [/\(自定义：(\d+) 条\)/, function(m, n){ return '(custom: ' + n + ' messages)'; }],
+    [/\(默认：(\d+) 条\)/, function(m, n){ return '(default: ' + n + ' messages)'; }],
+    [/已保存：长对话粘滞上限 (\d+) 条/, function(m, n){ return 'Saved: long-conversation sticky cap ' + n + ' messages'; }]
   ];
   var KEYS = Object.keys(DICT);
   KEYS.sort(function(a, b){ return b.length - a.length; });
@@ -4671,6 +5231,19 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     <button class="sec" onclick="setAllTasks(false, this)" title="只关闭所有账号的签到福利，不改动 LLM 流开关">签到福利全关</button>
     </div>
   </div>
+    <!-- 账号搜索与状态筛选：纯前端按当前视图的账号实时过滤；无筛选时渲染结果与原来一致。 -->
+    <div id="accountsFilterBar" class="acct-filter-bar">
+      <div class="acct-search-wrap">
+        <input id="accountsSearchInput" type="search" class="acct-search" placeholder="搜索昵称 / UID / 来源 / 备注" aria-label="搜索账号" autocomplete="off" oninput="applyAccountsFilter()">
+      </div>
+      <div class="acct-filter-pills" role="group" aria-label="状态筛选">
+        <button type="button" class="acct-filter-pill active" id="accountsFilterAll" data-acct-filter="all" aria-pressed="true" onclick="setAccountsFilter('all')">全部</button>
+        <button type="button" class="acct-filter-pill" id="accountsFilterOk" data-acct-filter="ok" aria-pressed="false" onclick="setAccountsFilter('ok')">可用</button>
+        <button type="button" class="acct-filter-pill" id="accountsFilterWarn" data-acct-filter="warn" aria-pressed="false" onclick="setAccountsFilter('warn')">异常</button>
+        <button type="button" class="acct-filter-pill" id="accountsFilterOff" data-acct-filter="off" aria-pressed="false" onclick="setAccountsFilter('off')">已禁用</button>
+      </div>
+      <span id="accountsFilterCount" class="acct-filter-count" aria-live="polite"></span>
+    </div>
     <div id="accounts"></div>
       </div>
     </div>
@@ -5180,9 +5753,30 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
       <div style="font-size:12px;color:var(--dim);margin-top:4px">面板密码与界面语言、API Key 与出口绑定、代理槽与限额、Mihomo、价格估算、出站身份与本地网络工具。</div>
     </div>
 
+    <!-- 设置分类 Dock：分类聚合后的粘性导航与即时搜索（分组由 groupSettingsSections() 在启动时生成）。 -->
+    <div id="settingsDock" class="settings-dock">
+      <div class="settings-dock-row">
+        <span class="settings-dock-label">设置分类</span>
+        <div class="settings-dock-pills" role="tablist" aria-label="设置分类">
+          <button type="button" class="settings-dock-pill active" data-settings-group="access" onclick="scrollToSettingsGroup('access', this)">基础与访问</button>
+          <button type="button" class="settings-dock-pill" data-settings-group="api" onclick="scrollToSettingsGroup('api', this)">接口与模型</button>
+          <button type="button" class="settings-dock-pill" data-settings-group="accounts" onclick="scrollToSettingsGroup('accounts', this)">账号与积分</button>
+          <button type="button" class="settings-dock-pill" data-settings-group="scheduling" onclick="scrollToSettingsGroup('scheduling', this)">调度与稳定性</button>
+          <button type="button" class="settings-dock-pill" data-settings-group="tasks" onclick="scrollToSettingsGroup('tasks', this)">任务与签到</button>
+          <button type="button" class="settings-dock-pill" data-settings-group="system" onclick="scrollToSettingsGroup('system', this)">系统与维护</button>
+        </div>
+        <div class="settings-dock-search">
+          <input id="settingsSearchInput" type="search" class="settings-search-input" placeholder="搜索设置项" aria-label="搜索设置项" autocomplete="off" oninput="filterSettingsSections(this.value)" onkeydown="handleSettingsSearchKey(event)">
+          <button type="button" id="settingsSearchClear" class="settings-search-clear" title="清除搜索" aria-label="清除搜索" onclick="clearSettingsSearch()">×</button>
+          <span id="settingsSearchCount" class="settings-search-count">共 35 个设置项</span>
+        </div>
+      </div>
+    </div>
+    <div id="settingsEmptyState" class="settings-empty" style="display:none">无匹配的设置项</div>
+
     <!-- 左侧导航由 initPageNav() 扫描本页的 section 自动生成，
          增删区块无需同步改动这里。 -->
-    <section>
+    <section data-settings-group="access">
       <h2>面板访问密码 <em id="setPwdState"></em></h2>
       <div style="font-size:12px;color:var(--dim);margin-bottom:12px">用于打开本看板。默认密码为 <b>admin</b>，建议立即修改。</div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
@@ -5200,7 +5794,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
       </div>
     </section>
 
-    <section>
+    <section data-settings-group="access">
       <h2>界面语言 <em id="setUiLanguageState"></em></h2>
       <div style="font-size:12px;color:var(--dim);margin-bottom:12px">
         这里设置的是这台网关的实例默认语言；右上角语言按钮只覆盖当前浏览器，换端口、主机名或清掉站点数据后会回退到这个默认值。
@@ -5219,7 +5813,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
       </div>
     </section>
 
-    <section>
+    <section data-settings-group="access">
       <h2>顶部页签显示 <em id="setPagesState"></em></h2>
       <div style="font-size:12px;color:var(--dim);margin-bottom:12px">
         取消勾选就把该页签从顶部收起来，勾回来即恢复；清单按顶部现有的页签现场生成，上游增删页面这里自动跟上；偏好存在本网关，换浏览器、重启服务都记得。「设置」是这一页自己的入口，固定保留。
@@ -5227,7 +5821,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
       <div id="setPagesList" style="display:flex;flex-wrap:wrap;gap:8px 20px"></div>
     </section>
 
-    <section>
+    <section data-settings-group="access">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
         <div>
           <h2 style="margin:0">账号独立成一个页签 <em id="setAccountsSeparateState"></em></h2>
@@ -5245,7 +5839,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
       </div>
     </section>
 
-    <section>
+    <section data-settings-group="access">
       <h2>面板窗口限高 <em id="setWinMaxHeightState"></em></h2>
       <div style="font-size:12px;color:var(--dim);margin-bottom:12px">
         每个窗口（区块）超过这个高度时在窗口内部滚动，不再把整页拉长；滚动时标题行固定在窗口顶部。单位像素；填 0 表示不限。
@@ -5258,7 +5852,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
       </div>
     </section>
 
-    <section>
+    <section data-settings-group="api">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
         <div>
           <h2 style="margin:0">API Key <em id="setKeyState"></em></h2>
@@ -5274,7 +5868,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
       <div id="deletedKeySection"></div>
     </section>
 
-    <section id="proxySlotsSection">
+    <section id="proxySlotsSection" data-settings-group="accounts">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
         <div>
           <h2 style="margin:0">账号代理槽 <em id="slotState"></em></h2>
@@ -5294,7 +5888,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
       <div id="slotDiscover"></div>
     </section>
 
-    <section>
+    <section data-settings-group="accounts">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
         <div>
           <h2 style="margin:0">账号限额 <em id="setLimitsState"></em></h2>
@@ -5395,7 +5989,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     </section>
 
 
-      <section>
+      <section data-settings-group="accounts">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">临期账号轮换 <em id="setExpiryRotationState"></em></h2>
@@ -5473,7 +6067,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
       </section>
 
 
-      <section>
+      <section data-settings-group="api">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">模型价格估算 <em id="setPricingEnabledState"></em></h2>
@@ -5519,7 +6113,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </div>
       </section>
 
-      <section>
+      <section data-settings-group="api">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">启用 Anthropic Messages 接口 (Claude) <em id="setAnthropicMessagesState"></em></h2>
@@ -5540,7 +6134,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </div>
       </section>
 
-      <section>
+      <section data-settings-group="api">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">思考等级挡位映射 <em id="setReasoningEffortMapState"></em></h2>
@@ -5558,7 +6152,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </div>
       </section>
 
-      <section>
+      <section data-settings-group="api">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">按 API Key 过滤模型列表 <em id="setFilterModelsByKeyState"></em></h2>
@@ -5576,7 +6170,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </div>
       </section>
 
-      <section>
+      <section data-settings-group="api">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">只列出可用模型 <em id="setModelsOnlyAvailableState"></em></h2>
@@ -5594,7 +6188,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </div>
       </section>
 
-      <section>
+      <section data-settings-group="api">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">免费额度耗尽回退积分版 <em id="setCreditFallbackState"></em></h2>
@@ -5615,7 +6209,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </div>
       </section>
 
-      <section>
+      <section data-settings-group="scheduling">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">自动切换出站身份 <em id="setAutoSwitchState"></em></h2>
@@ -5648,7 +6242,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </div>
       </section>
 
-      <section>
+      <section data-settings-group="accounts">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">数据用途声明 <em id="setPrivateDataState"></em></h2>
@@ -5670,7 +6264,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </div>
       </section>
 
-      <section>
+      <section data-settings-group="api">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">出站身份版本号 <em id="setIdentityVersionsState"></em></h2>
@@ -5723,7 +6317,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </div>
       </section>
 
-      <section>
+      <section data-settings-group="tasks">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">国际版签到与防风控</h2>
@@ -5762,7 +6356,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </div>
       </section>
 
-      <section>
+      <section data-settings-group="tasks">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">国际版每日活跃打卡 <em id="setDailyChatWebState"></em></h2>
@@ -5905,7 +6499,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </div>
       </section>
 
-      <section>
+      <section data-settings-group="api">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">全局提示词 <em id="setGlobalPromptState"></em></h2>
@@ -5928,7 +6522,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </div>
       </section>
 
-      <section>
+      <section data-settings-group="api">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">本地网络工具 <em id="setLocalWebToolsState"></em></h2>
@@ -5949,7 +6543,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </div>
       </section>
 
-      <section>
+      <section data-settings-group="scheduling">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">剩余用量优先调度 <em id="setRemainingPriorityState"></em></h2>
@@ -5970,7 +6564,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </div>
       </section>
 
-      <section>
+      <section data-settings-group="scheduling">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">跨出口回退（国际版 → 国内版） <em id="setRealmFallbackState"></em></h2>
@@ -5991,7 +6585,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </div>
       </section>
 
-      <section>
+      <section data-settings-group="scheduling">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">模型额度窗口探针 <em id="setWindowProbeState"></em></h2>
@@ -6012,7 +6606,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </div>
       </section>
 
-      <section>
+      <section data-settings-group="scheduling">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">出口级瞬时失败退避 <em id="setEgressBackoffState"></em></h2>
@@ -6030,7 +6624,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </div>
       </section>
 
-      <section>
+      <section data-settings-group="scheduling">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">模型额度定时主动查询 <em id="setQuotaScanState"></em></h2>
@@ -6055,7 +6649,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         <div id="quotaScanState" style="margin-top:12px"></div>
       </section>
 
-      <section>
+      <section data-settings-group="system">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">用量聚合保留窗口 <em id="setUsageKeepState"></em></h2>
@@ -6082,7 +6676,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
           </div>
         </div>
       </section>
-      <section>
+      <section data-settings-group="scheduling">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">上游响应头超时 <em id="setHeaderTimeoutState"></em></h2>
@@ -6103,7 +6697,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </div>
       </section>
 
-      <section>
+      <section data-settings-group="scheduling">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">账号级并发上限 <em id="setAccountConcurrentState"></em></h2>
@@ -6130,7 +6724,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </div>
       </section>
 
-      <section>
+      <section data-settings-group="scheduling">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">更稳的会话粘滞键 <span class="help-mark" role="button" tabindex="0" aria-label="功能说明" onclick="toggleHelpDetail('affinityStableKeyHelp', event)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleHelpDetail('affinityStableKeyHelp', event);}">!</span> <em id="setAffinityStableKeyState"></em></h2>
@@ -6150,28 +6744,25 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </div>
       </section>
 
-      <section>
+      <section data-settings-group="scheduling">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
-            <h2 style="margin:0">上游响应头超时 <em id="setHeaderTimeoutState"></em></h2>
+            <h2 style="margin:0">长对话粘滞上限 <em id="setAffinityMaxMsgsState"></em></h2>
             <div style="font-size:12px;color:var(--dim);margin-top:4px">
-              单次尝试等上游返回响应头的上限（秒）。拿到响应头之前网关不会向客户端发出任何字节，所以这个值就是客户端要空等的时长：设得比客户端的首字节预算还大时，客户端会先断开（表现为 499 / 首字节迟迟不返回），而网关仍会按这个上限继续换账号重试。默认 120。
-            </div>
-            <div style="font-size:12px;color:var(--warn);margin-top:4px">
-              调小的代价：上游偶尔确实算得慢的正常请求会被提前判失败、换账号重试，多消耗一次额度。建议不高于客户端的首字节预算。
+              会话消息数超过该值后不再固定粘滞在同一个账号，而是在一个小页内轮转，以降低超大请求断连；设得越高越保前缀缓存，越低越稳。0 表示不限制（始终粘滞）。当前默认 400。
             </div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
-              <input id="setHeaderTimeout" type="number" min="1" step="1" style="width:90px">
-              秒
+              最大消息数
+              <input id="setAffinityMaxMsgs" type="number" min="0" step="10" placeholder="400" style="width:90px">
             </label>
-            <button onclick="saveHeaderTimeout(this)">保存</button>
+            <button onclick="saveAffinityMaxMsgs(this)">保存</button>
           </div>
         </div>
       </section>
 
-      <section>
+      <section data-settings-group="system">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">日志落库 <em id="setLogDbState"></em></h2>
@@ -6208,7 +6799,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </div>
       </section>
 
-      <section>
+      <section data-settings-group="system">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">更新 <em id="setUpdateState"></em></h2>
@@ -6259,7 +6850,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </div>
       </section>
 
-      <section>
+      <section data-settings-group="system">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">版本回退 <em id="setRollbackState"></em></h2>
@@ -6282,7 +6873,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         <div id="setRollbackHint" style="font-size:12px;color:var(--dim);margin-top:8px"></div>
       </section>
 
-      <section>
+      <section data-settings-group="system">
         <h2>运行信息</h2>
       <table>
         <tbody>
@@ -9292,9 +9883,11 @@ function accountRow(a){
     // 移动端专用：版本 + 状态徽章靠右同行（桌面隐藏，用表格自己的两列）。
     +     '<span class="acct-mobile-badges">' + realmBadgeMobile + state + tierBadge + '</span>'
     +   '</div>'
-    // 次要信息收成一行：值截断到几个字符，完整值走悬浮气泡（data-tip）。
+    // 次要信息：来源 + 完整账号 UID（点击复制）；悬停继续给完整字段提示。
     +   '<div class="acct-meta mono">'
-    +     '<span data-tip="账号 ID：' + esc(String(a.uid || '')) + '">' + esc(a.source) + '：' + esc(String(a.uid || '').slice(0, 5)) + '…</span>'
+    +     '<span data-tip="账号 ID：' + esc(String(a.uid || '')) + '">' + esc(a.source) + '：'
+    +     '<button type="button" class="acct-uid-copy" title="点击复制完整账号 ID" onclick="copyAccountUid(&quot;' + uidAttr + '&quot;, event)">'
+    +     esc(String(a.uid || '')) + '</button></span>'
     +     ' · <span data-tip="凭证到期：' + esc(expRaw) + '">到期：' + esc(expShort) + '</span>'
     +     (a.machineId ? ' · <span data-tip="设备码：' + esc(String(a.machineId)) + '（由账号 UID 稳定派生的专属设备码，防多号关联风控）">设备码:' + esc(String(a.machineId).slice(0, 4)) + '…</span>' : '')
     +   '</div>'
@@ -9661,6 +10254,82 @@ async function loadActivityBoard(showToast, more){
   }
 }
 
+// 账号搜索 / 状态筛选（纯前端）：无筛选时 renderAccounts 的输出与原先完全一致。
+let ACCOUNTS_FILTER = {q: '', status: 'all'};
+const ACCOUNTS_FILTER_IDS = {all: 'accountsFilterAll', ok: 'accountsFilterOk', warn: 'accountsFilterWarn', off: 'accountsFilterOff'};
+
+function accountFilterStatus(a){
+  if(!a || !a.enabled) return 'off';
+  const tokenBad = !!(a.tokenExpired || a.expiresIn === 'expired');
+  if(tokenBad || a.reserveBlocked || a.dailyLimitBlocked || a.creditLimitReached
+     || a.breakerFor || a.degradeFor || a.inCooldown) return 'warn';
+  return 'ok';
+}
+
+function accountMatchesFilter(a){
+  if(!a) return false;
+  const status = ACCOUNTS_FILTER.status || 'all';
+  if(status !== 'all' && accountFilterStatus(a) !== status) return false;
+  const q = String(ACCOUNTS_FILTER.q || '').trim().toLowerCase();
+  if(!q) return true;
+  const hay = [
+    a.nickname, a.uid, a.source, a.note, a.realm,
+    a.apiKey ? 'api key' : '',
+    Array.isArray(a.disabledModels) ? a.disabledModels.join(' ') : ''
+  ].filter(function(v){ return v !== undefined && v !== null && v !== ''; })
+   .join(' ').toLowerCase();
+  return hay.indexOf(q) !== -1;
+}
+
+function updateAccountsFilterCount(shown, total, filterOn){
+  const el = document.getElementById('accountsFilterCount');
+  if(!el) return;
+  el.textContent = filterOn ? ('显示 ' + shown + ' / ' + total + ' 个') : '';
+}
+
+function updateAccountsFilterPills(){
+  Object.keys(ACCOUNTS_FILTER_IDS).forEach(function(key){
+    const el = document.getElementById(ACCOUNTS_FILTER_IDS[key]);
+    if(!el) return;
+    const on = key === (ACCOUNTS_FILTER.status || 'all');
+    if(el.classList) el.classList.toggle('active', on);
+    if(el.setAttribute) el.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+
+function applyAccountsFilter(){
+  const input = document.getElementById('accountsSearchInput');
+  ACCOUNTS_FILTER.q = input ? String(input.value || '') : '';
+  updateAccountsFilterPills();
+  renderAccounts();
+}
+
+function setAccountsFilter(status){
+  if(['all', 'ok', 'warn', 'off'].indexOf(status) === -1) status = 'all';
+  ACCOUNTS_FILTER.status = status;
+  updateAccountsFilterPills();
+  renderAccounts();
+}
+
+function clearAccountsFilter(){
+  ACCOUNTS_FILTER.q = '';
+  ACCOUNTS_FILTER.status = 'all';
+  const input = document.getElementById('accountsSearchInput');
+  if(input) input.value = '';
+  updateAccountsFilterPills();
+  renderAccounts();
+}
+
+async function copyAccountUid(uid, evt){
+  if(evt && evt.stopPropagation) evt.stopPropagation();
+  try{
+    await writeClipboard(String(uid || ''));
+    toast('已复制到剪贴板', 'ok');
+  }catch(e){
+    toast('复制失败: ' + (e && e.message ? e.message : e), 'bad');
+  }
+}
+
 function renderAccounts(){
   // Same data source as the account cards, so the two views can never disagree.
   renderDisabled();
@@ -9682,10 +10351,23 @@ function renderAccounts(){
     })
     .map(pair => pair[0]);
   const usable = list.filter(a => a.enabled).length;
+  const totalInView = list.length;
+  const filterOn = totalInView > 0
+    && !!(String(ACCOUNTS_FILTER.q || '').trim() || (ACCOUNTS_FILTER.status || 'all') !== 'all');
+  if(filterOn) list = list.filter(accountMatchesFilter);
+  updateAccountsFilterCount(list.length, totalInView, filterOn);
   const viewName = currentView === 'cn' ? '国内版' : '国际版';
   document.getElementById('acctCount').textContent =
-    list.length ? ('（' + viewName + '共 ' + list.length + ' 个，启用 ' + usable + ' 个）') : '';
+    totalInView ? ('（' + viewName + '共 ' + totalInView + ' 个，启用 ' + usable + ' 个）') : '';
   if(!list.length){
+    if(filterOn){
+      box.innerHTML =
+        '<div class="empty acct-filter-empty">'
+        + '<div style="margin-bottom:10px">没有符合筛选条件的账号</div>'
+        + '<button class="sec mini" onclick="clearAccountsFilter()">清除筛选</button>'
+        + '</div>';
+      return;
+    }
     box.innerHTML =
       '<div style="text-align:center;padding:30px 16px">'
       + '<div style="font-size:15px;margin-bottom:8px">当前' + viewName + '还没有账号</div>'
@@ -11317,6 +11999,8 @@ async function refreshInner(gen){
    与上次选择定好 .active），switchMainTab() 那次会因清单未变直接返回，
    不会重建、也不会闪。 */
 document.addEventListener('DOMContentLoaded', function(){
+  groupSettingsSections();
+  initSettingsDock();
   initPageNav(document.querySelector('.main-page.active'));
 });
 
@@ -11573,6 +12257,184 @@ async function startDashboard(){
   }
 }
 
+/* ---- 设置页分类聚合、分类 Dock 与搜索 ----
+   设置页的 36 个区块在静态标记里只加一个 data-settings-group 属性；
+   启动时（首次 initPageNav 之前）由 groupSettingsSections() 把它们按分类
+   移入 6 个 .settings-group 容器，并生成分类头。所有 DOM 操作只使用
+   基础 API，重复调用会直接跳过，保持幂等。 */
+var SETTINGS_GROUP_DEFS = [
+  { key: 'access', label: '基础与访问', desc: '面板访问、界面语言、页签显示与窗口尺寸等基础体验。' },
+  { key: 'api', label: '接口与模型', desc: 'API Key、模型价格、接口协议、模型过滤与出站身份。' },
+  { key: 'accounts', label: '账号与积分', desc: '账号代理槽、限额、临期轮换与数据用途声明。' },
+  { key: 'scheduling', label: '调度与稳定性', desc: '出站身份切换、用量调度、额度探针、超时与并发保护。' },
+  { key: 'tasks', label: '任务与签到', desc: '国际版签到、防风控与每日活跃打卡。' },
+  { key: 'system', label: '系统与维护', desc: '用量聚合保留、日志落库、更新与版本维护。' }
+];
+
+function settingsGroupDef(key){
+  for(var i = 0; i < SETTINGS_GROUP_DEFS.length; i++){
+    if(SETTINGS_GROUP_DEFS[i].key === key) return SETTINGS_GROUP_DEFS[i];
+  }
+  return null;
+}
+
+/* 区块所在分类：向上找到 .settings-group 容器为止；合成页面没有该属性时返回空串。 */
+function pageNavSectionGroup(section, page){
+  for(let p = section.parentElement; p && p !== page; p = p.parentElement){
+    if(p.getAttribute){
+      const g = p.getAttribute('data-settings-group');
+      if(g && p.classList && p.classList.contains('settings-group')) return g;
+    }
+  }
+  return '';
+}
+
+function settingsTopSections(page){
+  if(!page || !page.querySelectorAll) return [];
+  return Array.prototype.slice.call(page.querySelectorAll('section')).filter(function(sec){
+    if(!sec || !sec.getAttribute || !sec.getAttribute('data-settings-group')) return false;
+    for(let p = sec.parentElement; p && p !== page; p = p.parentElement){
+      if(p.tagName === 'SECTION') return false;
+    }
+    return true;
+  });
+}
+
+function groupSettingsSections(){
+  const page = document.getElementById('pageSettings');
+  if(!page) return;
+  if(page.querySelector('.settings-group')) return;   // 已聚合过，保持幂等
+  const sections = settingsTopSections(page);
+  if(!sections.length) return;
+  const parent = page.querySelector('.page-nav-body') || page;
+  const buckets = {};
+  sections.forEach(function(sec){
+    const key = sec.getAttribute('data-settings-group');
+    if(!buckets[key]) buckets[key] = [];
+    buckets[key].push(sec);
+  });
+  SETTINGS_GROUP_DEFS.forEach(function(def){
+    const list = buckets[def.key];
+    if(!list || !list.length) return;                  // 某组没有区块就跳过
+    const group = document.createElement('div');
+    group.className = 'settings-group';
+    group.dataset.settingsGroup = def.key;
+    group.setAttribute('data-settings-group', def.key);
+    const head = document.createElement('div');
+    head.className = 'settings-group-head';
+    const titleRow = document.createElement('div');
+    titleRow.className = 'settings-group-title-row';
+    const title = document.createElement('h3');
+    title.className = 'settings-group-title';
+    title.textContent = def.label;
+    titleRow.appendChild(title);
+    const count = document.createElement('span');
+    count.className = 'settings-group-count';
+    count.textContent = list.length + ' 项';
+    titleRow.appendChild(count);
+    head.appendChild(titleRow);
+    const desc = document.createElement('div');
+    desc.className = 'settings-group-desc';
+    desc.textContent = def.desc;
+    head.appendChild(desc);
+    group.appendChild(head);
+    list.forEach(function(sec){ group.appendChild(sec); });
+    parent.appendChild(group);
+  });
+}
+
+function updateSettingsDockCount(matched, total, searching){
+  const el = document.getElementById('settingsSearchCount');
+  if(!el) return;
+  el.textContent = searching
+    ? ('匹配 ' + matched + ' / ' + total + ' 个设置项')
+    : ('共 ' + total + ' 个设置项');
+}
+
+function setActiveSettingsGroup(key){
+  const page = document.getElementById('pageSettings');
+  if(!page) return;
+  const pills = page.querySelectorAll('.settings-dock-pill');
+  Array.prototype.forEach.call(pills, function(pill){
+    const active = !!(pill.getAttribute && pill.getAttribute('data-settings-group') === key);
+    pill.classList.toggle('active', active);
+  });
+}
+
+function filterSettingsSections(query){
+  const page = document.getElementById('pageSettings');
+  if(!page) return;
+  const sections = settingsTopSections(page);
+  if(!sections.length) return;
+  const q = String(query == null ? '' : query).replace(/^\s+|\s+$/g, '').toLowerCase();
+  const total = sections.length;
+  let matched = 0;
+  sections.forEach(function(sec){
+    const h2 = sec.querySelector('h2');
+    const text = ((h2 ? h2.textContent : '') + ' ' + (sec.textContent || '')).toLowerCase();
+    const hit = !q || text.indexOf(q) >= 0;
+    if(hit) matched++;
+    sec.style.display = hit ? '' : 'none';
+  });
+  Array.prototype.forEach.call(page.querySelectorAll('.settings-group'), function(group){
+    let visible = 0;
+    Array.prototype.forEach.call(group.querySelectorAll('section'), function(sec){
+      if(sec.style.display !== 'none') visible++;
+    });
+    group.style.display = (!q || visible > 0) ? '' : 'none';
+  });
+  const empty = document.getElementById('settingsEmptyState');
+  if(empty) empty.style.display = (q && matched === 0) ? 'block' : 'none';
+  updateSettingsDockCount(matched, total, !!q);
+}
+
+function clearSettingsSearch(){
+  const input = document.getElementById('settingsSearchInput');
+  if(input) input.value = '';
+  filterSettingsSections('');
+  if(input && input.focus){ try { input.focus(); } catch(e){} }
+}
+
+function handleSettingsSearchKey(evt){
+  if(evt && evt.key === 'Escape'){
+    if(evt.preventDefault) evt.preventDefault();
+    clearSettingsSearch();
+  }
+}
+
+function scrollToSettingsGroup(key, btn){
+  const page = document.getElementById('pageSettings');
+  if(!page) return;
+  let target = null;
+  Array.prototype.forEach.call(page.querySelectorAll('.settings-group'), function(group){
+    if(!target && group.getAttribute && group.getAttribute('data-settings-group') === key) target = group;
+  });
+  if(!target) return;
+  let offset = (typeof pageNavHeaderOffset === 'function') ? pageNavHeaderOffset(page) : 84;
+  const dock = document.getElementById('settingsDock');
+  const desktop = !window.matchMedia || window.matchMedia('(min-width:861px)').matches;
+  if(dock && desktop) offset += (dock.offsetHeight || 0) + 12;
+  const y = target.getBoundingClientRect().top + (window.pageYOffset || 0) - offset;
+  window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+  pageNavLock = Date.now() + 700;
+  setActiveSettingsGroup(key);
+  let first = null;
+  Array.prototype.forEach.call(target.querySelectorAll('section'), function(sec){
+    if(!first && sec.style.display !== 'none') first = sec;
+  });
+  if(first && first.id && typeof setActivePageNav === 'function') setActivePageNav(page, first.id);
+}
+
+function initSettingsDock(){
+  const page = document.getElementById('pageSettings');
+  if(!page) return;
+  const total = settingsTopSections(page).length;
+  const input = document.getElementById('settingsSearchInput');
+  if(input && input.value) filterSettingsSections(input.value);
+  else updateSettingsDockCount(total, total, false);
+  setActiveSettingsGroup('access');
+}
+
 /* ---- 页面区块导航 ----
    导航项完全由页面内的 section 现场生成：标题取该 section 首个 h2 的文本
    （忽略用于显示状态的 <em>），锚点 id 由标题内容哈希得到。对所有
@@ -11770,7 +12632,7 @@ function initPageNav(page){
       section.id = id;
     }
     taken.add(id);
-    anchors.push({ id: id, label: label });
+    anchors.push({ id: id, label: label, group: pageNavSectionGroup(section, page) });
   });
 
   // 重建时保留原来的高亮，别因为一次重建就闪回第一项
@@ -11820,7 +12682,20 @@ function initPageNav(page){
 
   const nav = document.createElement('nav');
   nav.className = 'page-nav';
+  let lastGroup = '';
   anchors.forEach(function(a){
+    if(!a.group){
+      lastGroup = '';
+    } else if(a.group !== lastGroup){
+      lastGroup = a.group;
+      const def = settingsGroupDef(a.group);
+      if(def){
+        const gh = document.createElement('div');
+        gh.className = 'page-nav-group';
+        gh.textContent = def.label;
+        nav.appendChild(gh);
+      }
+    }
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'page-nav-item';
@@ -12567,6 +13442,22 @@ async function loadSettings(showToast){
       if(affinityStableKeyState){
         affinityStableKeyState.textContent = affinityStableKey ? '(已启用)' : '(未启用)';
         affinityStableKeyState.style.color = affinityStableKey ? 'var(--accent2)' : 'var(--dim)';
+      }
+      const affinityMaxStored = (typeof data.affinity_max_msgs === 'number'
+        && Number.isFinite(data.affinity_max_msgs) && data.affinity_max_msgs >= 0)
+        ? data.affinity_max_msgs : null;
+      const affinityMaxDefault = (typeof data.affinity_max_msgs_default === 'number'
+        && Number.isFinite(data.affinity_max_msgs_default) && data.affinity_max_msgs_default >= 0)
+        ? data.affinity_max_msgs_default : 400;
+      const affinityMaxValue = affinityMaxStored === null ? affinityMaxDefault : affinityMaxStored;
+      const affinityMaxInput = document.getElementById('setAffinityMaxMsgs');
+      if(affinityMaxInput) affinityMaxInput.value = affinityMaxValue;
+      const affinityMaxState = document.getElementById('setAffinityMaxMsgsState');
+      if(affinityMaxState){
+        if(affinityMaxValue === 0) affinityMaxState.textContent = '(不限制)';
+        else if(affinityMaxStored !== null) affinityMaxState.textContent = '(自定义：' + affinityMaxStored + ' 条)';
+        else affinityMaxState.textContent = '(默认：' + affinityMaxDefault + ' 条)';
+        affinityMaxState.style.color = affinityMaxStored !== null ? 'var(--accent2)' : 'var(--dim)';
       }
       SAVED_QUOTA_SCAN_MODELS = Array.isArray(data.quota_scan_models) ? data.quota_scan_models.slice() : [];
       QUOTA_SCAN_SELECTED = SAVED_QUOTA_SCAN_MODELS.slice();
@@ -13888,6 +14779,28 @@ async function saveAffinityStableKey(btn){
   try {
     await postJSON('/settings/save', {affinity_stable_key_enabled: value});
     toast(value ? '已启用：会话键包含首条回复' : '已关闭：会话键只用前两条消息', 'ok');
+    loadSettings();
+  } catch(e) {
+    toast('保存失败: ' + e.message, 'bad');
+  } finally {
+    if(btn) btn.disabled = false;
+  }
+}
+
+/* 长对话粘滞上限：0 = 不限制（始终粘滞），正整数 = 超过该消息数后脱离粘滞并
+   在小页内轮转。后端只接受 >= 0 的整数，空值/小数/负数就地拦下，不送上去换 400。 */
+async function saveAffinityMaxMsgs(btn){
+  const el = document.getElementById('setAffinityMaxMsgs');
+  const raw = el ? String(el.value).trim() : '';
+  const value = raw === '' ? NaN : Number(raw);
+  if(!Number.isFinite(value) || Math.floor(value) !== value || value < 0){
+    toast('请填写 0 或正整数', 'bad');
+    return;
+  }
+  if(btn) btn.disabled = true;
+  try {
+    await postJSON('/settings/save', {affinity_max_msgs: value});
+    toast(value > 0 ? ('已保存：长对话粘滞上限 ' + value + ' 条') : '已关闭长对话上限（始终粘滞）', 'ok');
     loadSettings();
   } catch(e) {
     toast('保存失败: ' + e.message, 'bad');
