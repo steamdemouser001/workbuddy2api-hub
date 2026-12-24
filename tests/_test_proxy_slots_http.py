@@ -67,6 +67,15 @@ class SlotRouteTests(unittest.TestCase):
             "/proxy/slots/save", {"slots": "nope"})
         self.assertEqual(status, 400)
 
+    def test_save_rejects_invalid_slot_entry(self):
+        for raw in ([{"name": "missing url"}],
+                    [{"name": "bad scheme", "url": "ftp://example.com:21"}],
+                    ["not-an-object"]):
+            status, body = FakeHandler()._handle_proxy_slots(
+                "/proxy/slots/save", {"slots": raw})
+            self.assertEqual(status, 400, raw)
+            self.assertEqual(body["error"]["type"], "invalid_request_error")
+
     def test_test_slot_probes_and_persists_intel(self):
         wb_settings.set_proxy_slots(self.dir.name, [
             {"id": "", "name": "", "url": "http://mihomo:17901", "enabled": True}])

@@ -6702,7 +6702,7 @@ function closeLogin(){
   if(loginState){ postJSON("/accounts/login/cancel", {state: loginState}).catch(()=>{}); loginState = null; }
 }
 
-function openLoginModal(targetRealm){
+async function openLoginModal(targetRealm){
   openLogin();
   const realm = targetRealm || window.VIEW_REALM || "intl";
   const isCn = (realm === "cn");
@@ -6710,7 +6710,7 @@ function openLoginModal(targetRealm){
   const rIntl = document.getElementById("radioIntl");
   if(rCn) rCn.checked = isCn;
   if(rIntl) rIntl.checked = !isCn;
-  populateLoginSlotOptions();
+  await populateLoginSlotOptions();
   triggerLoginForSelectedRealm();
 }
 
@@ -15122,10 +15122,11 @@ async function setAccountSlot(uid, slotId, el){
   }
   const body = {uid: uid, proxySlot: slotId || ''};
   if(slotId === ''){
-    // 选「直连」时同时清掉旧的手动代理（与原版「直连（清除旧代理）」语义一致）：
-    // 后端 set_proxy_slot 回退 proxy_legacy，因此把 proxy 也置空才能真直连。
+    // 选「直连」时同时清掉旧的手动代理（与「直连（清除自定义代理）」语义一致）：
+    // 后端解绑只回退到 legacy，所以已配置手填代理时把 proxy 也置空才能真直连。
+    // public().proxy 现在就是 legacy 手填代理（不再是运行时解析后的槽 URL）。
     const acct = (window.ACCOUNTS || []).find(a => a && a.uid === uid);
-    if(acct && !acct.proxySlot && acct.proxy) body.proxy = '';
+    if(acct && acct.proxy) body.proxy = '';
   }
   if(el) el.disabled = true;
   try{
@@ -15269,21 +15270,25 @@ async function saveProxySlots(btn){
 }
 
 async function testProxySlot(index, btn){
-  const s = PROXY_SLOTS[index];
+  let s = PROXY_SLOTS[index];
   if(!s || !(s.url || '').trim()){ toast('槽位还没有填写代理地址', 'warn'); return; }
   if(btn){ btn.disabled = true; btn.textContent = '探测中...'; }
   try{
     let id = s.id;
     if(!id){
+      const targetUrl = (s.url || '').trim().toLowerCase();
       const saved = await postJSON('/proxy/slots/save', {slots: slotPayload()});
       PROXY_SLOTS = (saved && saved.slots) || [];
       SLOTS_DIRTY = false;
       renderProxySlots();
-      id = (PROXY_SLOTS[index] || {}).id;
+      // 后端会丢弃/重排无效行，不能用旧下标取 id；按规范化后的 URL 找回自己的槽。
+      s = PROXY_SLOTS.find(x => x && (x.url || '').trim().toLowerCase() === targetUrl) || s;
+      id = s.id;
     }
+    if(!id){ toast('保存槽位失败，未生成槽位 id', 'bad'); return; }
     const r = await postJSON('/proxy/slots/test', {id: id});
     if(r.ok){
-      const row = PROXY_SLOTS[index];
+      const row = PROXY_SLOTS.find(x => x && x.id === id) || s;
       if(row){
         const updated = r.slot || {};
         ['ip', 'country', 'country_code', 'ip_type', 'isp', 'asn', 'probed_at'].forEach(k => {
@@ -15309,12 +15314,16 @@ async function testProxySlot(index, btn){
 }
 
 async function probeAllProxySlots(btn){
-  const targets = PROXY_SLOTS.map((s, i) => ({s: s, i: i})).filter(x => x.s && (x.s.url || '').trim());
-  if(!targets.length){ toast('槽位还没有填写代理地址', 'warn'); return; }
+  const collectTargets = () => PROXY_SLOTS
+    .map((s, i) => ({s: s, i: i}))
+    .filter(x => x.s && (x.s.url || '').trim());
+  if(!collectTargets().length){ toast('槽位还没有填写代理地址', 'warn'); return; }
   if(SLOTS_DIRTY){
-    // 先把本地编辑落盘拿到稳定 id，再逐个探测
+    // 先把本地编辑落盘拿到稳定 id/顺序，再按保存后的列表逐个探测
     await saveProxySlots(null);
   }
+  const targets = collectTargets();
+  if(!targets.length){ toast('没有可探测的代理槽', 'warn'); return; }
   if(btn){ btn.disabled = true; btn.textContent = '批量探测中...'; }
   let okCount = 0, done = 0;
   try{

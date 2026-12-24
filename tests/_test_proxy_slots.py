@@ -141,7 +141,8 @@ pool.apply_proxy_slots()
 check("apply resolves slot url", acc.proxy == "http://slot:17901", acc.proxy)
 view = acc.public()
 check("public exposes proxySlot", view.get("proxySlot") == "slot-1", view.get("proxySlot"))
-check("public exposes resolved proxy", view.get("proxy") == "http://slot:17901", view.get("proxy"))
+check("public exposes legacy proxy (resolved proxy stays on account.proxy)",
+      view.get("proxy") == "http://legacy:9000", view.get("proxy"))
 check("public has no proxyNode", "proxyNode" not in view, view.keys())
 check("to_dict has no proxyNode", "proxyNode" not in acc.to_dict(), acc.to_dict().keys())
 
@@ -214,7 +215,10 @@ pool4.set_proxy_slot("u-stale", "slot-1")
 check("socks5 slot resolves", stale.proxy == "socks5://127.0.0.1:1080", stale.proxy)
 check("legacy kept as fallback while slot bound", stale.proxy_legacy == "http://stale-host:17901")
 pool4.set_proxy_slot("u-stale", "")
-check("explicit direct clears legacy proxy", stale.proxy_legacy == "" and stale.proxy == "")
+check("unbinding slot falls back to legacy proxy",
+      stale.proxy_legacy == "http://stale-host:17901"
+      and stale.proxy == "http://stale-host:17901",
+      (stale.proxy_legacy, stale.proxy))
 
 pool4.set_proxy_slot("u-stale", "slot-1")
 v_set = pool4.set_proxy("u-stale", "http://manual:8888")

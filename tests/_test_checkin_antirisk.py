@@ -153,6 +153,27 @@ class SchedulerAntiRiskTests(unittest.TestCase):
         # 首个签到不延时，其后相邻两次之间各延时一次（1.0s 是签到后的固定间隔）
         self.assertEqual([value for value in sleeps if value == 1.5], [1.5, 1.5])
 
+    def test_jitter_due_hour_keeps_tasks_when_trigger_crosses_hour(self):
+        directory = temp_dir("sched-jitter-cross")
+        wb_settings.set_checkin_jitter_minutes(directory, 120)
+        acc = SchedulerFakeAccount("u-jitter")
+        sched = self.make_scheduler(directory, [acc])
+        sched._reload_schedule()
+        self.assertEqual(sched.checkin_jitter_minutes, 120)
+        sched.checkin_hours = [21]
+        sched.intl_checkin_hours = [21]
+        # _reload_schedule 会用默认排程覆盖，重新关掉其它任务，只验证签到。
+        sched.travel_hours = []
+        sched.cat_hours = []
+        sched.keepalive_hours = []
+        with mock.patch.object(wb_scheduler.time, "localtime",
+                               return_value=local_at(22)), \
+                mock.patch.object(wb_proxy, "restriction_hold_remaining",
+                                  return_value=0.0), \
+                mock.patch.object(wb_scheduler.time, "sleep", lambda *_: None):
+            sched._run_cycle("jitter", due_hour=21)
+        self.assertEqual(acc.checkins, ["scheduler"])
+
     def test_intl_daily_chat_gate_is_zero_cost_when_off(self):
         directory = temp_dir("sched-daily-chat-gate")
         acc = SchedulerFakeAccount("intl-u2", realm="intl")
@@ -296,6 +317,14 @@ class RefreshDiagnosisTests(unittest.TestCase):
         self.assertFalse(on_disk.get("refreshRevoked"))
         self.assertFalse(on_disk.get("lastAuthError"))
         self.assertEqual(on_disk.get("accessToken"), "new-access")
+
+    def test_invalid_token_is_confirmed_revocation_evidence(self):
+        self.assertTrue(wb_accounts._is_confirmed_refresh_revocation(
+            401, {"error": "invalid_token"}, "", ""))
+        self.assertTrue(wb_accounts._is_confirmed_refresh_revocation(
+            401, None, 'Bearer error="invalid_token"', ""))
+        self.assertFalse(wb_accounts._is_confirmed_refresh_revocation(
+            429, {"code": 14018}, "", ""))
 
     def test_auth_failure_text_ignores_14018_and_request_id_substrings(self):
         self.assertFalse(wb_accounts._auth_failure_text(

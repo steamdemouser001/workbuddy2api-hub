@@ -666,8 +666,8 @@ def slot_port_urls(accounts_dir):
 def runtime_proxy_map(accounts_dir):
     """Deprecated compatibility stub: account exits now bind proxy slots.
 
-    Kept returning empty maps so an un-merged pool's apply_mihomo_proxies()
-    never resurrects account->node bindings from stale on-disk state.
+    Kept returning empty maps so an old caller never resurrects account->node
+    bindings from stale on-disk state.
     """
     return {}, {}, {}
 

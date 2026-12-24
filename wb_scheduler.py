@@ -104,6 +104,8 @@ class Scheduler:
         # 整点排程随机错峰窗口（分钟）：0 = 整点 0 分准时触发；每个小时当日只抽一次。
         self.checkin_jitter_minutes = 0
         self._hour_jitter_map = {}
+        # 当天已经触发过的整点小时（防止错峰宽限窗口内重复执行同一小时）
+        self._hour_fired = {}
         # 每日活跃总开关关闭时的提示每个关闭周期只打一条日志，避免刷屏。
         self._intl_daily_chat_notice = False
         # 网页活跃（国际版每日活跃）的独立时段，HH:MM；空 = 当天随机抽两个。
@@ -207,22 +209,33 @@ class Scheduler:
                     except Exception as exc:
                         self.log(f"网页活跃排程执行异常: {exc}")
                     time.sleep(35)
-                # 到达设定的错峰触发分钟（默认 jitter=0 即整点 0 分）
+                # 到达设定的错峰触发分钟（默认 jitter=0 即整点 0 分）。
+                # 用 5 分钟宽限窗口而不是精确等分钟：一次巡检可能跨过触发分钟，
+                # 或者错峰把 21:00 的任务推到 22:xx；命中后把 due_hour 传下去，
+                # 任务按原排程小时判定，不会因为实际钟点变了而整轮跳过。
                 day_key = time.strftime("%Y-%m-%d", now)
                 now_minute = cur_hour * 60 + cur_min
+                fired = self._hour_fired.get(day_key)
+                if fired is None:
+                    self._hour_fired = {day_key: set()}
+                    fired = self._hour_fired[day_key]
                 due_hour = None
-                for hour in self.all_hours:
-                    if self._hour_trigger_minute(day_key, hour) == now_minute:
-                        due_hour = hour
-                        break
+                due_target = None
+                for hour in sorted(self.all_hours):
+                    if hour in fired:
+                        continue
+                    target = self._hour_trigger_minute(day_key, hour)
+                    if target <= now_minute <= target + 5:
+                        if due_target is None or target < due_target:
+                            due_hour, due_target = hour, target
                 if due_hour is not None:
-                    target_min = self._hour_trigger_minute(day_key, due_hour)
-                    if target_min == due_hour * 60:
+                    fired.add(due_hour)
+                    if due_target == due_hour * 60:
                         reason = f"整点排程命中 ({due_hour:02d}:00)"
                     else:
-                        reason = f"错峰排程命中 ({due_hour:02d}:{target_min % 60:02d})"
+                        reason = f"错峰排程命中 ({due_hour:02d}:{due_target % 60:02d})"
                     try:
-                        self._execute_cycle(reason)
+                        self._execute_cycle(reason, due_hour=due_hour)
                     except Exception as exc:
                         self.log(f"排程执行异常: {exc}")
                     time.sleep(65) # 避开当前这一分钟重复触发
@@ -493,17 +506,18 @@ class Scheduler:
         return {"ok": True, "msg": "已触发后台调度执行"}
 
     def _execute_cycle(self, trigger_reason="周期巡检", force=False,
-                       daily_chat_only=False):
+                       daily_chat_only=False, due_hour=None):
         if not self._run_lock.acquire(blocking=False):
             self.log(f"跳过本次巡检 ({trigger_reason})：上一轮仍在执行")
             return
         try:
-            self._run_cycle(trigger_reason, force, daily_chat_only)
+            self._run_cycle(trigger_reason, force, daily_chat_only,
+                            due_hour=due_hour)
         finally:
             self._run_lock.release()
 
     def _run_cycle(self, trigger_reason="周期巡检", force=False,
-                   daily_chat_only=False):
+                   daily_chat_only=False, due_hour=None):
         self.last_run_time = time.strftime("%Y-%m-%d %H:%M:%S")
         self.log(f"开始执行任务 ({trigger_reason})...")
         if not self.pool or not self.pool.accounts:
@@ -517,7 +531,8 @@ class Scheduler:
         travel_count = 0
         daily_chat_count = 0
         daily_chat_targets = []
-        cycle_hour = time.localtime().tm_hour
+        # 错峰触发跨过整点时，任务仍按原排程小时判定（due_hour 由调度循环传入）。
+        cycle_hour = due_hour if due_hour is not None else time.localtime().tm_hour
         run_checkin = (not daily_chat_only
                        and (force or cycle_hour in self.checkin_hours))
         # 国际版签到独立按固定签到时段执行，并受 intl_checkin_enabled 开关控制。
@@ -548,17 +563,20 @@ class Scheduler:
 
         accounts = list(self.pool.accounts)
         random.shuffle(accounts)
-        checkin_touched = False
+        did_prev_upstream = False
+        account_touched = False
 
-        def pause_before_checkin():
-            nonlocal checkin_touched
-            if checkin_touched:
+        def pause_if_needed():
+            """相邻账号的上游操作之间随机延时（同一账号连续任务不重复等）。"""
+            nonlocal account_touched, did_prev_upstream
+            if not account_touched and did_prev_upstream:
                 delay = self._checkin_delay()
                 if delay > 0:
                     time.sleep(delay)
-            checkin_touched = True
+            account_touched = True
 
         for acc in accounts:
+            account_touched = False
             uid8 = acc.uid[:8] if acc.uid else "?"
             # 上游账号级风控限制（403 / code 11140）中的账号一律跳过：无人值守
             # 的巡检/打卡再去「试探」一次，只会让同一台设备上的其他账号连坐。
@@ -591,6 +609,7 @@ class Scheduler:
                     else:
                         detail = "到期时间未知"
                     self.log(f"账号 [{uid8}] Token {detail}，执行主动保活刷新...")
+                    pause_if_needed()
                     if acc.refresh():
                         refreshed_count += 1
                         self.log(f"✓ 账号 [{uid8}] Token 自动保活刷新成功")
@@ -605,7 +624,7 @@ class Scheduler:
             if task_active and checkin_due and acc.can_checkin():
                 realm_label = "国内版" if acc.realm == "cn" else "国际版"
                 self.log(f"检测到{realm_label}账号 [{uid8}] 今日尚未签到，执行自动签到...")
-                pause_before_checkin()
+                pause_if_needed()
                 try:
                     import wb_accounts
                     res = wb_accounts.checkin_with_retry(
@@ -630,6 +649,7 @@ class Scheduler:
                 if run_checkin:
                     if acc.can_report_activity():
                         self.log(f"检测到国内版账号 [{uid8}] 今日尚未活跃上报，执行对话活跃上报...")
+                        pause_if_needed()
                         res = acc.report_activity()
                         if res.get("ok"):
                             report_count += 1
@@ -640,6 +660,7 @@ class Scheduler:
 
                 if run_travel:
                     # 检查猫猫旅行
+                    pause_if_needed()
                     tr = do_cat_travel(acc)
                     if tr.get("action") in ("claim", "depart"):
                         travel_count += 1
@@ -647,6 +668,7 @@ class Scheduler:
                     time.sleep(1.0)
 
                     # 连登管家闭环（补签保连登 -> 礼包/补偿 -> 连登兑换 -> 自动抽奖）
+                    pause_if_needed()
                     bonus = wb_tasks.run_streak_bonus(acc)
                     if bonus.get("logs"):
                         for l in bonus["logs"]:
@@ -656,6 +678,7 @@ class Scheduler:
                 if run_cat:
                     # 01:00 夜猫子专属任务: black_cat 只在 23:00-08:00 上报计数,
                     # 之前这个整点只是空转通用巡检, 从未真正上报过夜猫事件。
+                    pause_if_needed()
                     night = wb_tasks.run_night_growth(acc)
                     for line in night.get("logs", []):
                         self.log(f"🌙 {line}")
@@ -665,6 +688,9 @@ class Scheduler:
             if acc.realm == "intl" and task_active and run_daily_chat:
                 if acc.can_daily_chat():
                     daily_chat_targets.append(acc)
+
+            if account_touched:
+                did_prev_upstream = True
 
         if daily_chat_targets:
             daily_chat_count = self._run_daily_chat_batch(daily_chat_targets)

@@ -1419,7 +1419,7 @@ class Account(object):
             "apiKey": bool(self.is_api_key),
             "credentialMask": self.credential_mask(),
             "proxySlot": self.proxy_slot,
-            "proxy": self.proxy,
+            "proxy": self.proxy_legacy,
             "expiresAt": exp,
             "expiresIn": "expired" if is_token_expired else (_human_delta(exp - time.time()) if exp else None),
             "tokenExpired": is_token_expired,
@@ -4078,7 +4078,9 @@ class Account(object):
             self.last_error = ""
             self.last_error_detail = ""
             self.cooldown_until = 0.0
-            self.balance_until = 0.0
+            # 余额停泊（14018/402）不因单个模型成功而解除：免费模型在停泊期间
+            # 本来就放行，它成功一次不代表付费模型的余额恢复了。提前解除只走
+            # revive_balance_cooldown()（积分刷新确认仍有余额）或 04:00 到期。
             self.token_expired = False
             self.refresh_revoked = False
             self.last_auth_error = ""
@@ -4399,10 +4401,10 @@ def is_free_model(model, catalog_credits=None):
     """免费模型判定（fail-closed：未知或判定失败一律视为非免费）。
 
     判定顺序：
-    1. 若注入了 _FREE_MODEL_PROVIDER：以它的返回值为准（True 才豁免，False/None 不豁免，
-       异常也不豁免）；返回 False 时不强行兜底，避免主代理注入的精确目录被绕过。
-    2. 未注入钩子时：catalog_credits 显式集合（list/set/tuple 或 {model: credits} 字典）
-       命中、或本地静态目录 wb_catalog 的 credits 为 0，或模型名以 `-free` 结尾时，
+    1. 若注入了 _FREE_MODEL_PROVIDER：钩子返回 True/False 则以其为准（None 表示
+       目录里没有这条记录，继续走下面的静态兜底）；异常不豁免。
+    2. catalog_credits 显式集合（list/set/tuple 或 {model: credits} 字典）命中、
+       或本地静态目录 wb_catalog 的 credits 为 0，或模型名以 `-free` 结尾时，
        视为免费候选。
     """
     name = str(model or "").strip()
@@ -4410,9 +4412,11 @@ def is_free_model(model, catalog_credits=None):
         return False
     if _FREE_MODEL_PROVIDER is not None:
         try:
-            return bool(_FREE_MODEL_PROVIDER(name))
+            decision = _FREE_MODEL_PROVIDER(name)
         except Exception:
             return False
+        if decision is not None:
+            return bool(decision)
     low = name.lower()
     try:
         if isinstance(catalog_credits, dict):
@@ -4492,33 +4496,14 @@ def _is_confirmed_refresh_revocation(status, obj, body, challenge):
         texts.append(str(body)[:400])
     for t in texts:
         low = t.lower()
-        if ("invalid_grant" in low or "refresh_token_revoked" in low
+        if ("invalid_grant" in low or "invalid_token" in low
+                or "invalid-token" in low or "refresh_token_revoked" in low
                 or "refresh token revoked" in low or "token has been revoked" in low):
             return True
         if "revoked" in low and ("refresh" in low or "token" in low or "grant" in low):
             return True
         # OAuth 错误码字符串形式（如 {"error_code": "invalid_grant"}）已在上面覆盖
     return False
-    """True for a credential-shaped 401, not an intermediate proxy page.
-
-    A bare 401 from openresty / nginx (an HTML error page) is not evidence
-    that the token is dead: parking the account on it would take a healthy
-    credential out of rotation until a manual re-login (#435). Only mark the
-    account when the failure itself names authorization.
-
-    RFC 6750 `error="invalid_token"` is such a naming, and it outranks the HTML
-    bail-out: APISIX (copilot.tencent.com) rejects a dead token with an HTML
-    page and puts the reason in `WWW-Authenticate`, so the body alone looks
-    exactly like a proxy page while the header says the credential is bad.
-    `http_error_message()` keeps that header in the diagnosis string.
-    """
-    lower = str(text or "").lower()
-    if "invalid_token" in lower or "invalid-token" in lower:
-        return True
-    if "<html" in lower:
-        return False
-    return ("401" in lower or "unauthorized" in lower or "authorization" in lower
-            or "token expired" in lower)
 
 
 def _human_left(seconds):
@@ -5173,11 +5158,9 @@ class AccountPool(object):
         if slot_id and wb_settings.find_proxy_slot(self.dir, slot_id) is None:
             return None
         account.proxy_slot = slot_id
-        if not slot_id:
-            # Selecting "direct" must mean direct. A stale legacy URL left in
-            # place kept routing traffic through it, so the panel showed
-            # direct while the account was still proxied.
-            account.proxy_legacy = ""
+        # 解绑（slot_id=""）只清绑定、保留手填 proxy_legacy 作为回退；要真正
+        # 切回直连请走 set_proxy(uid, "") / 面板的「直连（清除自定义代理）」。
+        # `proxy` 由 apply_proxy_slots 重新推导，此处无需手改。
         account.save(self.dir)
         self.apply_proxy_slots()
         return account.public()

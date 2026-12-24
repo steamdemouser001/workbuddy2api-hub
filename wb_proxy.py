@@ -6369,14 +6369,21 @@ PROXY_DISCOVER_HOST = (os.environ.get("WB_PROXY_DISCOVER_HOST")
 
 
 def _proxy_port_range():
-    raw = os.environ.get("WB_PROXY_DISCOVER_PORTS") or "17901-17910"
-    if "-" in raw:
-        lo, _, hi = raw.partition("-")
-        if lo.strip().isdigit() and hi.strip().isdigit():
-            return range(int(lo), int(hi) + 1)
-    if raw.strip().isdigit():
-        return [int(raw)]
-    return range(17901, 17911)
+    raw = os.environ.get("WB_PROXY_DISCOVER_PORTS")
+    if raw:
+        if "-" in raw:
+            lo, _, hi = raw.partition("-")
+            if lo.strip().isdigit() and hi.strip().isdigit():
+                return range(int(lo), int(hi) + 1)
+        if raw.strip().isdigit():
+            return [int(raw)]
+    # 未显式配置时跟随 mihomo 监听端口池，默认最多探测 10 个端口避免长阻塞。
+    try:
+        base = int(wb_mihomo.port_base())
+        count = max(1, min(10, int(wb_mihomo.port_count())))
+        return range(base, base + count)
+    except Exception:
+        return range(17901, 17911)
 
 
 def probe_proxy_exit(proxy_url, timeout=12):
@@ -10165,6 +10172,14 @@ def _usage_cache_maybe_save(kind, offset):
         log("usage aggregate cache write failed: %s" % exc)
 
 
+def _public_settings_error(err):
+    """对外暴露的 settings.json 解析错误摘要（不含本机绝对路径）。"""
+    if not err:
+        return None
+    return {"error": err.get("error") or "settings.json parse error",
+            "backup": bool(err.get("backup"))}
+
+
 def runtime_settings_view():
     """Current panel-visible settings; corrupt settings.json is reported, not overwritten."""
     try:
@@ -11075,6 +11090,32 @@ def models_available_for(model, realm):
     if wb_tiers.requires_pro(model, realm):
         return any(getattr(a, "is_paid_user", False) for a in usable)
     return True
+
+
+def cached_free_model_lookup(model_name):
+    """Query the in-process cached live catalogue for free-model status.
+
+    True/False means the cached catalogue has a definite answer; None means the
+    catalogue is not loaded yet or does not list the model, so
+    wb_accounts.is_free_model falls back to static/catalog lists. Never calls
+    is_free_model here: that would re-enter this provider hook recursively.
+    """
+    try:
+        with _lock:
+            cached = list(_models_cache.values())
+        found = False
+        for item in cached:
+            for mid, meta in (item.get("data") or []):
+                if str(mid) != str(model_name):
+                    continue
+                found = True
+                if wb_accounts._catalog_credits_value((meta or {}).get("credits")):
+                    return True
+        if found:
+            return False
+        return None
+    except Exception:
+        return None
 
 
 def fetch_models(realm=None):
@@ -15246,15 +15287,20 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
                     # 429 + 业务码 14018（积分耗尽）优先分流到余额保护停泊，
                     # 不能当普通限流只冷却 60s，更不能误标凭证失效。
                     if wb_accounts.is_balance_exhausted_error(429, None, detail):
+                        free_model = bool(
+                            model and wb_accounts.is_free_model(
+                                model, account.free_models))
                         until = account.note_balance_cooled(
                             "HTTP 429 (credits exhausted)", detail=detail, model=model)
-                        if model and account.model_is_free(model):
-                            # 免费模型仍可能在上游 0 余额时回 14018：只停泊这个模型。
-                            account.note_error(
-                                "HTTP 429 (credits exhausted)",
-                                model=model, until=until, detail=detail)
-                        log("account %s credits exhausted (429/14018), parked until 04:00"
-                            % account.uid[:8])
+                        if free_model:
+                            # 免费模型仍可能在上游 0 余额时回 14018：只冷却这个模型。
+                            log("account %s credits exhausted (429/14018) on free "
+                                "model '%s', model cooled for %ds"
+                                % (account.uid[:8], model,
+                                   max(0, int(until - time.time()))))
+                        else:
+                            log("account %s credits exhausted (429/14018), "
+                                "parked until 04:00" % account.uid[:8])
                         if session_key and POOL:
                             POOL.affinity.demote(session_key, account.uid)
                         last_error = exc
@@ -15393,11 +15439,17 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
                         detail = read_http_error(exc, 400).decode("utf-8", "replace")
                     except Exception:
                         detail = ""
+                    free_model = bool(
+                        model and wb_accounts.is_free_model(model, account.free_models))
                     account.note_balance_cooled(
                         detail or "HTTP 402 (insufficient credits)",
                         detail=detail or None, model=model)
-                    log("account %s out of credits (402), parked until 04:00"
-                        % account.uid[:8])
+                    if free_model:
+                        log("account %s free model '%s' out of credits (402), "
+                            "model cooled until 04:00" % (account.uid[:8], model))
+                    else:
+                        log("account %s out of credits (402), parked until 04:00"
+                            % account.uid[:8])
                     if session_key and POOL:
                         POOL.affinity.demote(session_key, account.uid)
                     last_error = exc
@@ -19535,7 +19587,7 @@ class Handler(BaseHTTPRequestHandler):
             info["crypto_error"] = crypto_reason
         settings_err = wb_settings.settings_load_error(ACCOUNTS_DIR)
         if settings_err:
-            info["settings_parse_error"] = settings_err
+            info["settings_parse_error"] = _public_settings_error(settings_err)
         # Whether a key exists is not a secret; its value never leaves the
         # process, and the settings endpoint only reports a masked form.
         info["api_key_set"] = bool(API_KEY)
@@ -19594,7 +19646,8 @@ class Handler(BaseHTTPRequestHandler):
         # are actually servable (issue #667).
         info.update(pool_readiness())
         info["api_key_required"] = auth_required()
-        info["settings_parse_error"] = wb_settings.settings_load_error(ACCOUNTS_DIR)
+        info["settings_parse_error"] = _public_settings_error(
+            wb_settings.settings_load_error(ACCOUNTS_DIR))
         if self._key_ok():
             info.update({
                 "uid": rep.uid if rep else None,
@@ -20956,20 +21009,20 @@ class Handler(BaseHTTPRequestHandler):
             reply["quota_scan_models_saved"] = len(
                 wb_settings.quota_scan_models(ACCOUNTS_DIR))
         # ---- 国际版签到 / 网页活跃开关与签到防风控参数 ----
+        # 先全部校验，再统一写盘：避免后半段参数非法时前半段已经落盘（部分成功）。
+        checkin_patch = {}
         if "intl_checkin_enabled" in payload:
             raw = payload.get("intl_checkin_enabled")
             if not isinstance(raw, bool):
                 return self._error(400, "intl_checkin_enabled must be true or false",
                                    "invalid_request_error")
-            wb_settings.set_intl_checkin_enabled(ACCOUNTS_DIR, raw)
-            reply["intl_checkin_enabled"] = raw
+            checkin_patch["intl_checkin_enabled"] = raw
         if "intl_daily_chat_enabled" in payload:
             raw = payload.get("intl_daily_chat_enabled")
             if not isinstance(raw, bool):
                 return self._error(400, "intl_daily_chat_enabled must be true or false",
                                    "invalid_request_error")
-            wb_settings.set_intl_daily_chat_enabled(ACCOUNTS_DIR, raw)
-            reply["intl_daily_chat_enabled"] = raw
+            checkin_patch["intl_daily_chat_enabled"] = raw
         if "checkin_delay_min" in payload or "checkin_delay_max" in payload:
             cur_lo, cur_hi = wb_settings.checkin_delay_range(ACCOUNTS_DIR)
             raw_min = payload.get("checkin_delay_min", cur_lo)
@@ -20991,9 +21044,7 @@ class Handler(BaseHTTPRequestHandler):
             if bounds[0] > bounds[1]:
                 return self._error(400, "checkin_delay_min must be <= checkin_delay_max",
                                    "invalid_request_error")
-            saved_bounds = wb_settings.set_checkin_delay_range(
-                ACCOUNTS_DIR, bounds[0], bounds[1])
-            reply["checkin_delay_min"], reply["checkin_delay_max"] = saved_bounds
+            checkin_patch["checkin_delay_range"] = (bounds[0], bounds[1])
         if "checkin_jitter_minutes" in payload:
             raw = payload.get("checkin_jitter_minutes")
             if isinstance(raw, bool):
@@ -21007,8 +21058,20 @@ class Handler(BaseHTTPRequestHandler):
             if jitter < 0 or jitter > 120:
                 return self._error(400, "checkin_jitter_minutes must be between 0 and 120",
                                    "invalid_request_error")
+            checkin_patch["checkin_jitter_minutes"] = jitter
+        if "intl_checkin_enabled" in checkin_patch:
+            reply["intl_checkin_enabled"] = wb_settings.set_intl_checkin_enabled(
+                ACCOUNTS_DIR, checkin_patch["intl_checkin_enabled"])
+        if "intl_daily_chat_enabled" in checkin_patch:
+            reply["intl_daily_chat_enabled"] = wb_settings.set_intl_daily_chat_enabled(
+                ACCOUNTS_DIR, checkin_patch["intl_daily_chat_enabled"])
+        if "checkin_delay_range" in checkin_patch:
+            lo, hi = checkin_patch["checkin_delay_range"]
+            reply["checkin_delay_min"], reply["checkin_delay_max"] = (
+                wb_settings.set_checkin_delay_range(ACCOUNTS_DIR, lo, hi))
+        if "checkin_jitter_minutes" in checkin_patch:
             reply["checkin_jitter_minutes"] = wb_settings.set_checkin_jitter_minutes(
-                ACCOUNTS_DIR, jitter)
+                ACCOUNTS_DIR, checkin_patch["checkin_jitter_minutes"])
         new_key = payload.get("api_key")
         if new_key is not None:
             new_key = str(new_key).strip()
@@ -21071,12 +21134,19 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(raw, list):
                     return self._error(400, "slots must be a list", "invalid_request_error")
                 cleaned = []
-                for item in raw:
+                for index, item in enumerate(raw):
                     if not isinstance(item, dict):
-                        continue
+                        return self._error(
+                            400, "slots[%d] must be an object" % index,
+                            "invalid_request_error")
                     entry = wb_settings._clean_slot_entry(item)
-                    if entry is not None:
-                        cleaned.append(entry)
+                    if entry is None:
+                        return self._error(
+                            400,
+                            "slots[%d] 的代理地址无效（需要 http/https/socks5/socks5h URL）"
+                            % index,
+                            "invalid_request_error")
+                    cleaned.append(entry)
                 try:
                     saved = wb_settings.set_proxy_slots(ACCOUNTS_DIR, cleaned)
                 except wb_settings.SettingsCorrupt as exc:
@@ -21505,6 +21575,10 @@ class Handler(BaseHTTPRequestHandler):
                 valid = wb_settings.verify_panel_password(ACCOUNTS_DIR, password)
             except (wb_settings.PanelPasswordCryptoError, wb_settings.SettingsCorrupt) as exc:
                 log("panel      : failed verifying password: %s" % exc)
+                if isinstance(exc, wb_settings.SettingsCorrupt):
+                    return self._error(
+                        500, "settings.json 解析失败，面板暂不可用；请查看服务端日志与损坏备份",
+                        "server_error")
                 return self._error(500, str(exc), "server_error")
             if not valid:
                 with _login_lock:
@@ -23907,22 +23981,7 @@ def _bootstrap_runtime(args):
     # 免费模型精确判定钩子：供余额保护（14018/402）豁免免费模型时查询目录。
     # 只读已缓存的实时目录，绝不为了判断免费与否去触发一次上游请求。
     try:
-        def _free_model_lookup(model_name):
-            try:
-                with _lock:
-                    cached = list(_models_cache.values())
-                for item in cached:
-                    for mid, meta in (item.get("data") or []):
-                        if str(mid) != str(model_name):
-                            continue
-                        credits = (meta or {}).get("credits")
-                        if isinstance(credits, str):
-                            return wb_accounts._catalog_credits_value(credits)
-                        return credits in (0, 0.0, "0", "0.0", "0.00", "x0.00")
-            except Exception:
-                pass
-            return bool(wb_accounts.is_free_model(model_name))
-        wb_accounts.set_free_model_checker(_free_model_lookup)
+        wb_accounts.set_free_model_checker(cached_free_model_lookup)
     except Exception:
         pass
     apply_reserve_credits()

@@ -160,9 +160,49 @@ class BalanceProtectionTests(unittest.TestCase):
             self.assertTrue(wb_accounts.is_free_model("custom-free"))
             self.assertFalse(wb_accounts.is_free_model("deepseek-v4.1-pro"))
             self.assertFalse(wb_accounts.is_free_model("hy3"))
+            # 钩子返回 None（目录未收录）时继续走静态/显式名单兜底；返回 False 才是一票否决
+            wb_accounts.set_free_model_checker(lambda name: None)
+            self.assertTrue(wb_accounts.is_free_model("some-model-free"))
+            self.assertTrue(wb_accounts.is_free_model("hy3"))
+            wb_accounts.set_free_model_checker(lambda name: False)
+            self.assertFalse(wb_accounts.is_free_model("hy3"))
         finally:
             wb_accounts.set_free_model_checker(None)
         self.assertTrue(wb_accounts.is_free_model("hy3"))
+
+    def test_note_success_does_not_lift_balance_park(self):
+        directory = temp_dir("park-success")
+        acc = self.make_account(directory)
+        now = local_stamp(2026, 12, 24, 12, 0, 0)
+        acc.note_balance_cooled("HTTP 402", model="deepseek-v4.1-pro", now=now)
+        until = acc.balance_until
+        self.assertGreater(until, now)
+        # 免费模型请求成功不应解除付费模型的余额停泊
+        acc.note_success(model="hy3")
+        self.assertEqual(acc.balance_until, until)
+        self.assertTrue(acc.balance_blocked(model="deepseek-v4.1-pro", now=now))
+
+    def test_cached_catalogue_hook_does_not_recurse_and_falls_back(self):
+        import wb_proxy
+        old_cache = wb_proxy._models_cache
+        try:
+            wb_proxy._models_cache = {}
+            wb_accounts.set_free_model_checker(wb_proxy.cached_free_model_lookup)
+            # 缓存为空：钩子返回 None，静态名单与 -free 后缀兜底仍然生效
+            self.assertTrue(wb_accounts.is_free_model("hy3"))
+            self.assertTrue(wb_accounts.is_free_model("some-model-free"))
+            wb_proxy._models_cache = {
+                "intl": {"at": 1, "data": [
+                    ("mfree", {"credits": "x0.00"}),
+                    ("mpaid", {"credits": "x0.11"}),
+                ]}}
+            self.assertTrue(wb_accounts.is_free_model("mfree"))
+            self.assertFalse(wb_accounts.is_free_model("mpaid"))
+            # 目录未收录的记录继续走静态兜底
+            self.assertTrue(wb_accounts.is_free_model("hy3"))
+        finally:
+            wb_accounts.set_free_model_checker(None)
+            wb_proxy._models_cache = old_cache
 
     def test_persisted_balance_until_is_kept_on_save(self):
         directory = temp_dir("persist")

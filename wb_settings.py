@@ -3342,8 +3342,10 @@ def update_proxy_slot(accounts_dir, slot_id, fields, defaults=None):
                     if not entry.get(key):
                         entry[key] = value
                 clean_found = _clean_slot_entry(entry, fallback_id=slot_id)
-                if clean_found is not None:
-                    entry = clean_found
+                if clean_found is None:
+                    # 合并后 URL 不合法：拒绝这次更新，不把坏 entry 写回磁盘。
+                    return None
+                entry = clean_found
                 found = dict(entry)
             out.append(entry)
         if found is None:
@@ -3461,6 +3463,8 @@ def _intl_set_bool_setting(accounts_dir, key, value):
             data = load(accounts_dir)
             data[key] = normalized
             save(accounts_dir, data)
+    except SettingsCorrupt:
+        raise
     except Exception:
         pass
     return normalized
@@ -3521,6 +3525,8 @@ def set_checkin_delay_range(accounts_dir, min_s, max_s):
             data = load(accounts_dir)
             data[CHECKIN_DELAY_MIN_KEY], data[CHECKIN_DELAY_MAX_KEY] = bounds
             save(accounts_dir, data)
+    except SettingsCorrupt:
+        raise
     except Exception:
         pass
     return bounds
@@ -3548,6 +3554,8 @@ def set_checkin_jitter_minutes(accounts_dir, value):
             data = load(accounts_dir)
             data[CHECKIN_JITTER_MINUTES_KEY] = normalized
             save(accounts_dir, data)
+    except SettingsCorrupt:
+        raise
     except Exception:
         pass
     return normalized
