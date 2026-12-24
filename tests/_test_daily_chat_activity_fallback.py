@@ -44,6 +44,8 @@ def make_account(directory=None, realm="intl", uid=UID, **extra):
 def make_dir(name):
     directory = os.path.join(_TMP.name, name)
     os.makedirs(directory, exist_ok=True)
+    # 旧用例验证网页通道在开关开启时的降级行为；国际版网页活跃默认关闭。
+    wb_settings.set_intl_daily_chat_enabled(directory, True)
     return directory
 
 

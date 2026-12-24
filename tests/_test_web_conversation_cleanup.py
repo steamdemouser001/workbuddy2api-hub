@@ -121,6 +121,10 @@ class CleanupTests(unittest.TestCase):
 
     def run_web(self, stub, turn=None, acc=None):
         acc = acc or self.account()
+        settings_dir = (os.path.dirname(acc.path) if acc.path
+                        else (os.environ.get("ACCOUNTS_DIR") or _TMP.name))
+        # 旧用例验证网页活跃开启时的清理语义；默认关闭由 _test_intl_checkin 覆盖。
+        wb_settings.set_intl_daily_chat_enabled(settings_dir, True)
         real_urlopen = wb_accounts.urlopen
         real_turn = wb_accounts.wb_webagent.run_turn
 
