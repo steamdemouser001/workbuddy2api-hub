@@ -15,8 +15,11 @@ import os
 import random
 import re
 import secrets
+import shutil
+import sys
 import threading
 import time
+import urllib.parse
 
 DEFAULT_PANEL_PASSWORD = "admin"
 PBKDF2_ROUNDS = 120_000
@@ -284,34 +287,97 @@ def _digest(password, salt_hex, rounds=PBKDF2_ROUNDS):
 # （现网所有 setter 都只改顶层键再 save()，嵌套值按约定只读），改返回值也不会
 # 弄脏缓存。
 _load_cache = {"key": None, "value": {}}
+_load_errors = {}
+
+
+class SettingsCorrupt(RuntimeError):
+    """Raised when an existing settings.json cannot be parsed.
+
+    Refuses silent overwrite of the broken file and refuses password fallback to
+    the default 'admin'. The broken file is preserved as settings.json.corrupt-*.
+    """
+    pass
+
+
+def _stat_key(path):
+    try:
+        info = os.stat(path)
+        return (path, info.st_mtime_ns, info.st_size, getattr(info, "st_ino", 0))
+    except OSError:
+        return (path, None, None, None)
+
+
+def settings_load_error(accounts_dir):
+    """Return error details if settings.json exists but failed to parse, else None."""
+    load(accounts_dir)
+    path = settings_path(accounts_dir)
+    with _lock:
+        err = _load_errors.get(path)
+        if not err:
+            return None
+        return {"path": err["path"], "error": err["error"], "backup": err["backup"]}
+
+
+def _record_corrupt_load(path, key, err_msg):
+    """Record a broken settings.json state and preserve one .corrupt-* copy per stat key."""
+    prev = _load_errors.get(path)
+    if prev and prev.get("key") == key:
+        return
+    backup = ""
+    if os.path.exists(path):
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        candidate = "%s.corrupt-%s" % (path, stamp)
+        if os.path.exists(candidate):
+            candidate = "%s.corrupt-%s-%s" % (path, stamp, secrets.token_hex(2))
+        try:
+            shutil.copy2(path, candidate)
+            backup = candidate
+        except OSError:
+            backup = ""
+    _load_errors[path] = {"key": key, "path": path, "error": err_msg,
+                          "backup": backup}
+    try:
+        sys.stderr.write(
+            "[wb_settings] ERROR: failed to parse %s (%s); preserved copy at %s\n"
+            % (path, err_msg, backup or "<backup-failed>"))
+    except Exception:
+        pass
 
 
 def load(accounts_dir):
     """Return the persisted settings, or an empty dict on a fresh install.
 
-    Cached on (path, mtime, size); the returned dict is a fresh top-level copy
-    so callers keep the previous "mutate freely" semantics.
+    Cached on the file's stat key; the returned dict is a fresh top-level copy
+    so callers keep the previous "mutate freely" semantics. Parse failures are
+    recorded (and the broken file preserved) instead of silently falling back
+    to empty settings; callers that guard writes/passwords check
+    settings_load_error() or catch SettingsCorrupt.
     """
     path = settings_path(accounts_dir)
-    try:
-        info = os.stat(path)
-        key = (path, info.st_mtime, info.st_size)
-    except OSError:
-        key = (path, None, None)
+    key = _stat_key(path)
     with _lock:
         if _load_cache["key"] == key:
             return dict(_load_cache["value"])
     data = {}
+    err_msg = None
+    missing = False
     try:
-        with open(path, encoding="utf-8") as fh:
+        # utf-8-sig handles a BOM written by Windows Notepad / editors cleanly.
+        with open(path, encoding="utf-8-sig") as fh:
             parsed = json.load(fh)
         if isinstance(parsed, dict):
             data = parsed
+        else:
+            err_msg = "top-level JSON must be an object, got %s" % type(parsed).__name__
     except FileNotFoundError:
-        pass
-    except Exception:
-        pass
+        missing = True
+    except Exception as exc:
+        err_msg = str(exc) or type(exc).__name__
     with _lock:
+        if missing or err_msg is None:
+            _load_errors.pop(path, None)
+        else:
+            _record_corrupt_load(path, key, err_msg)
         _load_cache.update({"key": key, "value": data})
     return dict(data)
 
@@ -321,6 +387,16 @@ def save(accounts_dir, data):
     with _lock:
         os.makedirs(accounts_dir, exist_ok=True)
         path = settings_path(accounts_dir)
+        if os.path.exists(path):
+            err = settings_load_error(accounts_dir)
+            if err is not None:
+                raise SettingsCorrupt(
+                    "settings.json 解析失败 (%s)，已拒绝覆盖原文件；损坏备份位于 %s"
+                    % (err["error"], err["backup"] or err["path"]))
+            try:
+                shutil.copy2(path, path + ".bak")
+            except OSError:
+                pass
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(data, fh, ensure_ascii=False, indent=2)
@@ -328,6 +404,7 @@ def save(accounts_dir, data):
         # 写完主动失效：不依赖文件系统 mtime 的精度（FAT 只有 2s），保证同尺寸
         # 改写的下一个 load() 一定重新读盘。
         _load_cache["key"] = None
+        _load_errors.pop(path, None)
         return path
 
 
@@ -351,6 +428,8 @@ def deep_merge(base, patch):
 
 def panel_password_is_default(accounts_dir):
     data = load(accounts_dir)
+    if settings_load_error(accounts_dir) is not None:
+        return False
     if not data.get("panel_password_hash"):
         return True
     return data.get("panel_password_default") is True
@@ -360,6 +439,11 @@ def verify_panel_password(accounts_dir, password):
     """True when `password` opens the web panel."""
     password = password or ""
     data = load(accounts_dir)
+    err = settings_load_error(accounts_dir)
+    if err is not None:
+        raise SettingsCorrupt(
+            "settings.json 解析失败 (%s)，已拒绝回退默认密码；损坏备份位于 %s"
+            % (err["error"], err["backup"] or err["path"]))
     stored = data.get("panel_password_hash")
     if not stored:
         return password == DEFAULT_PANEL_PASSWORD
@@ -3050,6 +3134,259 @@ def set_quota_scan_models(accounts_dir, models):
     return cleaned
 
 
+_PROXY_SCHEMES = ("http", "https", "socks5", "socks5h")
+
+
+def normalize_proxy_url(value):
+    """Normalize an outbound proxy URL, keeping any user:pass@ credentials.
+
+    Bare ``host:port`` authorities are treated as ``http://`` proxies. Supported
+    schemes are ``http``, ``https``, ``socks5`` and ``socks5h`` (with or without
+    authentication); unsupported schemes or missing hosts return ``""``.
+    """
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    if "://" in raw:
+        scheme, _, rest = raw.partition("://")
+    else:
+        scheme, rest = "http", raw
+    scheme = scheme.strip().lower()
+    if scheme not in _PROXY_SCHEMES:
+        return ""
+    authority = rest.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0].strip()
+    if not authority:
+        return ""
+    userinfo = ""
+    if "@" in authority:
+        raw_userinfo, _, authority = authority.rpartition("@")
+        if ":" in raw_userinfo:
+            raw_user, raw_pass = raw_userinfo.split(":", 1)
+            userinfo = "%s:%s@" % (urllib.parse.quote(urllib.parse.unquote(raw_user), safe=""),
+                                  urllib.parse.quote(urllib.parse.unquote(raw_pass), safe=""))
+        else:
+            userinfo = "%s@" % urllib.parse.quote(urllib.parse.unquote(raw_userinfo), safe="")
+    authority = authority.strip()
+    if authority.startswith("["):
+        host, sep, tail = authority[1:].partition("]")
+        if not sep or (tail and not tail.startswith(":")):
+            return ""
+        host = host.strip()
+        port = tail[1:] if tail.startswith(":") else ""
+        host_text = "[%s]" % host if host else ""
+    else:
+        if ":" in authority:
+            host, _, port = authority.rpartition(":")
+        else:
+            host, port = authority, ""
+        host = host.strip()
+        host_text = host
+    if not host:
+        return ""
+    if port:
+        if not port.strip().isdigit():
+            return ""
+        port_num = int(port.strip())
+        if not (1 <= port_num <= 65535):
+            return ""
+        host_text += ":%d" % port_num
+    return "%s://%s%s" % (scheme, userinfo, host_text)
+
+
+_SLOT_ID_RE = re.compile(r"^slot-(\d+)$")
+
+
+def _clean_slot_entry(entry, fallback_id=None):
+    """Normalize one stored slot; returns None when unusable.
+
+    The exit fields are written by a probe and stay empty until one runs. An
+    empty name means "label this slot by its exit", which is what the panel
+    shows; it is never silently replaced by the id here, or the operator could
+    not tell an auto-named slot from a renamed one.
+    """
+    if not isinstance(entry, dict):
+        return None
+    url = normalize_proxy_url(entry.get("url"))
+    if not url:
+        return None
+    slot_id = str(entry.get("id") or "").strip()
+    if not slot_id:
+        slot_id = fallback_id or ""
+    try:
+        probed_at = int(entry.get("probed_at") or 0)
+    except (TypeError, ValueError):
+        probed_at = 0
+    enabled = entry.get("enabled", True)
+    return {
+        "id": slot_id,
+        "name": str(entry.get("name") or "").strip(),
+        "url": url,
+        "enabled": enabled is not False,
+        "ip": str(entry.get("ip") or "").strip(),
+        "country": str(entry.get("country") or "").strip(),
+        "country_code": str(entry.get("country_code") or "").strip().upper(),
+        "ip_type": str(entry.get("ip_type") or "").strip().lower(),
+        "isp": str(entry.get("isp") or "").strip(),
+        "asn": str(entry.get("asn") or "").strip(),
+        "probed_at": probed_at,
+    }
+
+
+def _next_slot_id(existing):
+    """Next unused `slot-<n>` id for a legacy list stored without ids."""
+    highest = 0
+    used = {str(entry.get("id") or "") for entry in existing}
+    highest = max([highest] + [int(m.group(1)) for m in
+                               (_SLOT_ID_RE.match(u) for u in used) if m])
+    candidate = highest + 1
+    while "slot-%d" % candidate in used:
+        candidate += 1
+    return "slot-%d" % candidate
+
+
+def _slot_seq(data):
+    """Highest slot number ever issued in this store."""
+    try:
+        return int(data.get("proxy_slot_seq") or 0)
+    except Exception:
+        return 0
+
+
+def proxy_slots(accounts_dir):
+    """Every configured proxy slot, in stored order."""
+    data = load(accounts_dir)
+    stored = data.get("proxy_slots")
+    if not isinstance(stored, list):
+        return []
+    out, seen = [], set()
+    for raw in stored:
+        entry = _clean_slot_entry(raw)
+        if entry and entry["url"] not in seen:
+            seen.add(entry["url"])
+            if not entry["id"] or any(e["id"] == entry["id"] for e in out):
+                entry["id"] = _next_slot_id(out)
+            out.append(entry)
+    return out
+
+
+def set_proxy_slots(accounts_dir, slots):
+    """Replace the whole slot list. Returns the stored list.
+
+    Ids are drawn from a counter that only ever grows. Accounts persist the
+    id they are bound to, so recycling a freed id would silently re-point an
+    existing account at a newly added slot's exit IP.
+    """
+    with _lock:
+        data = load(accounts_dir)
+        stored = data.get("proxy_slots")
+        stored = stored if isinstance(stored, list) else []
+        incoming = list(slots or []) if isinstance(slots, (list, tuple)) else []
+
+        seq = _slot_seq(data)
+        # Seed from both the incoming and the outgoing list, so an id that is
+        # being removed in this very save can never be handed to a new entry.
+        for entry in list(stored) + incoming:
+            if not isinstance(entry, dict):
+                continue
+            match = _SLOT_ID_RE.match(str(entry.get("id") or ""))
+            if match:
+                seq = max(seq, int(match.group(1)))
+        seq = max(seq, len(stored))
+
+        cleaned, seen = [], set()
+        for raw in incoming:
+            entry = _clean_slot_entry(raw)
+            if not entry or entry["url"] in seen:
+                continue
+            seen.add(entry["url"])
+            if not entry["id"] or any(e["id"] == entry["id"] for e in cleaned):
+                seq += 1
+                entry["id"] = "slot-%d" % seq
+            else:
+                match = _SLOT_ID_RE.match(entry["id"])
+                if match:
+                    seq = max(seq, int(match.group(1)))
+            cleaned.append(entry)
+        data["proxy_slots"] = cleaned
+        data["proxy_slot_seq"] = seq
+        save(accounts_dir, data)
+        return cleaned
+
+
+def update_proxy_slot(accounts_dir, slot_id, fields, defaults=None):
+    """Merge `fields` into one stored slot; returns the merged copy, or None.
+
+    Both the read and the write happen under the store lock. `defaults` are
+    applied only to fields that are still empty at write time, so a value the
+    operator typed while the caller was working is never overwritten by a
+    derived one.
+    """
+    slot_id = str(slot_id or "").strip()
+    if not slot_id:
+        return None
+    with _lock:
+        data = load(accounts_dir)
+        stored = data.get("proxy_slots")
+        stored = stored if isinstance(stored, list) else []
+        out, found = [], None
+        for raw in stored:
+            entry = _clean_slot_entry(raw)
+            if entry is None:
+                continue
+            if not entry["id"] or any(e["id"] == entry["id"] for e in out):
+                entry["id"] = _next_slot_id(out)
+            if entry["id"] == slot_id and found is None:
+                entry = dict(entry)
+                entry.update(fields or {})
+                for key, value in (defaults or {}).items():
+                    if not entry.get(key):
+                        entry[key] = value
+                clean_found = _clean_slot_entry(entry, fallback_id=slot_id)
+                if clean_found is None:
+                    # 合并后 URL 不合法：拒绝这次更新，不把坏 entry 写回磁盘。
+                    return None
+                entry = clean_found
+                found = dict(entry)
+            out.append(entry)
+        if found is None:
+            return None
+        data["proxy_slots"] = out
+        save(accounts_dir, data)
+        return found
+
+
+def drop_missing_bindings(pool, slots):
+    """Clear bindings that point at a slot which no longer exists.
+
+    Only ``proxy_slot`` is cleared; the legacy manual ``proxy`` is left alone,
+    and every account's runtime ``proxy`` is re-resolved afterwards.
+    """
+    valid = {entry["id"] for entry in (slots or [])
+             if isinstance(entry, dict) and entry.get("id")}
+    changed = 0
+    for account in list(getattr(pool, "accounts", []) or []):
+        if getattr(account, "proxy_slot", "") and account.proxy_slot not in valid:
+            account.proxy_slot = ""
+            try:
+                account.save(pool.dir)
+            except Exception:
+                pass
+            changed += 1
+    if hasattr(pool, "apply_proxy_slots"):
+        pool.apply_proxy_slots(slots)
+    return changed
+
+
+def find_proxy_slot(accounts_dir, slot_id):
+    slot_id = str(slot_id or "").strip()
+    if not slot_id:
+        return None
+    for entry in proxy_slots(accounts_dir):
+        if entry["id"] == slot_id:
+            return entry
+    return None
+
+
 class PanelSessions(object):
     """In-memory bearer tokens handed out after a successful panel login.
 
@@ -3089,3 +3426,136 @@ class PanelSessions(object):
     def revoke_all(self):
         with self._lock:
             self._tokens.clear()
+
+
+# --- 国际版签到 / 网页活跃开关与签到防风控参数（子代理 C 追加，勿并入上方函数体） ---
+INTL_CHECKIN_ENABLED_KEY = "intl_checkin_enabled"
+INTL_DAILY_CHAT_ENABLED_KEY = "intl_daily_chat_enabled"
+CHECKIN_DELAY_MIN_KEY = "checkin_delay_min"
+CHECKIN_DELAY_MAX_KEY = "checkin_delay_max"
+CHECKIN_DELAY_MIN_DEFAULT = 3.0
+CHECKIN_DELAY_MAX_DEFAULT = 8.0
+CHECKIN_DELAY_SECONDS_MAX = 60.0
+CHECKIN_JITTER_MINUTES_KEY = "checkin_jitter_minutes"
+CHECKIN_JITTER_MINUTES_DEFAULT = 0
+CHECKIN_JITTER_MINUTES_MAX = 120
+
+
+def _intl_bool_setting(accounts_dir, key, default):
+    """读取布尔开关：仅认显式 True / False，读盘异常回退 default。"""
+    try:
+        value = load(accounts_dir).get(key)
+    except Exception:
+        return bool(default)
+    if isinstance(value, bool):
+        return value
+    return bool(default)
+
+
+def _intl_set_bool_setting(accounts_dir, key, value):
+    """规范化布尔值并落盘，返回保存后的值；写盘失败不抛出，返回规范化后的值。"""
+    if isinstance(value, str):
+        normalized = value.strip().lower() not in ("0", "false", "no", "off", "")
+    else:
+        normalized = bool(value)
+    try:
+        with _lock:
+            data = load(accounts_dir)
+            data[key] = normalized
+            save(accounts_dir, data)
+    except SettingsCorrupt:
+        raise
+    except Exception:
+        pass
+    return normalized
+
+
+def intl_checkin_enabled(accounts_dir):
+    """国际版自动每日签到开关：默认 True，仅当显式为 False 时关闭。"""
+    return _intl_bool_setting(accounts_dir, INTL_CHECKIN_ENABLED_KEY, True)
+
+
+def set_intl_checkin_enabled(accounts_dir, value):
+    """设置国际版自动每日签到开关并持久化，返回保存后的布尔值。"""
+    return _intl_set_bool_setting(accounts_dir, INTL_CHECKIN_ENABLED_KEY, value)
+
+
+def intl_daily_chat_enabled(accounts_dir):
+    """国际版每日网页活跃总开关：上游已停发该福利，默认 False，仅显式 True 开启。"""
+    return _intl_bool_setting(accounts_dir, INTL_DAILY_CHAT_ENABLED_KEY, False)
+
+
+def set_intl_daily_chat_enabled(accounts_dir, value):
+    """设置国际版每日网页活跃总开关并持久化，返回保存后的布尔值。"""
+    return _intl_set_bool_setting(accounts_dir, INTL_DAILY_CHAT_ENABLED_KEY, value)
+
+
+def _checkin_delay_bounds(data):
+    def _num(key, fallback):
+        try:
+            value = float(data.get(key, fallback))
+        except (TypeError, ValueError):
+            return fallback
+        if value != value or value in (float("inf"), float("-inf")):
+            return fallback
+        return max(0.0, min(CHECKIN_DELAY_SECONDS_MAX, value))
+
+    min_s = _num(CHECKIN_DELAY_MIN_KEY, CHECKIN_DELAY_MIN_DEFAULT)
+    max_s = _num(CHECKIN_DELAY_MAX_KEY, CHECKIN_DELAY_MAX_DEFAULT)
+    if min_s > max_s:
+        min_s, max_s = max_s, min_s
+    return (min_s, max_s)
+
+
+def checkin_delay_range(accounts_dir):
+    """相邻两次签到尝试之间的随机延时区间（秒），默认 (3.0, 8.0)，夹取 0~60。"""
+    try:
+        data = load(accounts_dir)
+    except Exception:
+        return (CHECKIN_DELAY_MIN_DEFAULT, CHECKIN_DELAY_MAX_DEFAULT)
+    return _checkin_delay_bounds(data)
+
+
+def set_checkin_delay_range(accounts_dir, min_s, max_s):
+    """设置签到随机延时区间并持久化，返回规范化后的 (min_s, max_s)。"""
+    bounds = _checkin_delay_bounds({CHECKIN_DELAY_MIN_KEY: min_s,
+                                    CHECKIN_DELAY_MAX_KEY: max_s})
+    try:
+        with _lock:
+            data = load(accounts_dir)
+            data[CHECKIN_DELAY_MIN_KEY], data[CHECKIN_DELAY_MAX_KEY] = bounds
+            save(accounts_dir, data)
+    except SettingsCorrupt:
+        raise
+    except Exception:
+        pass
+    return bounds
+
+
+def checkin_jitter_minutes(accounts_dir):
+    """整点签到随机错峰窗口分钟数：默认 0（不偏移），范围 0~120。"""
+    try:
+        raw = load(accounts_dir).get(CHECKIN_JITTER_MINUTES_KEY,
+                                     CHECKIN_JITTER_MINUTES_DEFAULT)
+        value = int(raw)
+    except Exception:
+        return CHECKIN_JITTER_MINUTES_DEFAULT
+    return max(0, min(CHECKIN_JITTER_MINUTES_MAX, value))
+
+
+def set_checkin_jitter_minutes(accounts_dir, value):
+    """设置整点签到随机错峰窗口分钟数并持久化，返回保存后的值（0~120）。"""
+    try:
+        normalized = max(0, min(CHECKIN_JITTER_MINUTES_MAX, int(value)))
+    except (TypeError, ValueError):
+        normalized = CHECKIN_JITTER_MINUTES_DEFAULT
+    try:
+        with _lock:
+            data = load(accounts_dir)
+            data[CHECKIN_JITTER_MINUTES_KEY] = normalized
+            save(accounts_dir, data)
+    except SettingsCorrupt:
+        raise
+    except Exception:
+        pass
+    return normalized

@@ -178,6 +178,7 @@ const check = (label, cond, extra) => {
   check('the chip carries the account uid into the click handler',
         (chipOf(out, '甲 · 国内') || '').includes('openActivityHistory(&quot;cn-uid-0001&quot;)'),
         JSON.stringify(chipOf(out, '甲 · 国内')));
+  await new Promise(resolve => setImmediate(resolve));
   calls = [];
   historyReply = () => ({rows: WEEK_ROWS, total: 2, limit: 200, range: '7d',
                          filters: {uid: 'cn-uid-0001', task: '', result: ''}});

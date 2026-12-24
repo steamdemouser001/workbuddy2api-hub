@@ -20,6 +20,13 @@ _TMP = isolated_data_dirs("wb-daily-chat-")
 
 import wb_accounts, wb_settings
 
+
+def setUpModule():
+    # 旧用例覆盖「网页活跃开关打开」时的通道行为；新的默认关闭由
+    # _test_intl_checkin 专门验证。
+    wb_settings.set_intl_daily_chat_enabled(os.environ.get("ACCOUNTS_DIR") or _TMP.name, True)
+
+
 class DailyChatTests(unittest.TestCase):
     def test_daily_chat_eligibility(self):
         acc = wb_accounts.Account({
@@ -30,7 +37,7 @@ class DailyChatTests(unittest.TestCase):
         })
         # Fresh account can chat
         self.assertTrue(acc.can_daily_chat())
-        self.assertFalse(acc.can_checkin()) # cn only
+        self.assertTrue(acc.can_checkin())  # 国际版自 2026-12-10 起也开放签到
 
         # Already chatted today
         acc.last_daily_chat = time.strftime("%Y-%m-%d 10:00:00")
@@ -59,6 +66,7 @@ class DailyChatTests(unittest.TestCase):
     def test_daily_chat_11140_persists_restriction_and_stops_retry(self):
         body = json.dumps({"code": 11140, "msg": "request illegal"}).encode("utf-8")
         with tempfile.TemporaryDirectory(prefix="daily-chat-11140-") as directory:
+            wb_settings.set_intl_daily_chat_enabled(directory, True)
             acc = wb_accounts.Account({
                 "uid": "test_intl_restricted",
                 "realm": "intl",
@@ -327,6 +335,7 @@ class WebChannelTests(unittest.TestCase):
         """一个带自己 settings.json 的账号，方便按设置页的口径测预算与候选序列。"""
         directory = os.path.join(_TMP.name, name)
         os.makedirs(directory, exist_ok=True)
+        wb_settings.set_intl_daily_chat_enabled(directory, True)
         if models is not None:
             wb_settings.set_daily_chat_models(directory, models)
         if budget is not None:

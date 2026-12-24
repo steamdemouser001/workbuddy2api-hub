@@ -96,9 +96,18 @@ class Scheduler:
         # 默认排程对齐 Sliverkiss/workbuddy2api (CST 24小时制)；实际值从
         # settings.json 的 schedule 段读取，缺省 / 非法回落这些默认值。
         self.checkin_hours = [9, 21]     # 每日 09:00、21:00 签到
+        # 国际版签到独立于国内版随机福利时段：始终按 schedule.checkin 固定整点执行。
+        self.intl_checkin_hours = [9, 21]
         self.travel_hours = [9, 21]      # 每日 09:00 派出、21:00 领奖闭环
         self.keepalive_hours = [22]      # 每日 22:00 集中 Token 保活检查
         self.cat_hours = [1]             # 每日 01:00 夜猫子专属任务
+        # 整点排程随机错峰窗口（分钟）：0 = 整点 0 分准时触发；每个小时当日只抽一次。
+        self.checkin_jitter_minutes = 0
+        self._hour_jitter_map = {}
+        # 当天已经触发过的整点小时（防止错峰宽限窗口内重复执行同一小时）
+        self._hour_fired = {}
+        # 每日活跃总开关关闭时的提示每个关闭周期只打一条日志，避免刷屏。
+        self._intl_daily_chat_notice = False
         # 网页活跃（国际版每日活跃）的独立时段，HH:MM；空 = 当天随机抽两个。
         self.daily_chat_times = []
         # 生效时段是不是「今天随机抽的两个」（面板没填时段时的默认行为）。
@@ -115,7 +124,9 @@ class Scheduler:
         # 启动后第一次巡检要补跑当天还没活跃的国际版账号：进程在时段内停过
         # （或调度线程被卡住）时，旧实现只能等下一个时段，最多再等 12 小时。
         self._catchup_pending = True
-        self.all_hours = sorted(list(set(self.checkin_hours + self.travel_hours + self.keepalive_hours + self.cat_hours)))
+        self.all_hours = sorted(list(set(self.checkin_hours + self.intl_checkin_hours
+                                         + self.travel_hours + self.keepalive_hours
+                                         + self.cat_hours)))
         self.enabled = True
         self._stop_event = threading.Event()
         self._thread = None
@@ -198,11 +209,33 @@ class Scheduler:
                     except Exception as exc:
                         self.log(f"网页活跃排程执行异常: {exc}")
                     time.sleep(35)
-                # 到达设定的整点前 1 分钟内触发
-                if cur_min == 0 and cur_hour in self.all_hours:
-                    reason = f"整点排程命中 ({cur_hour}:00)"
+                # 到达设定的错峰触发分钟（默认 jitter=0 即整点 0 分）。
+                # 用 5 分钟宽限窗口而不是精确等分钟：一次巡检可能跨过触发分钟，
+                # 或者错峰把 21:00 的任务推到 22:xx；命中后把 due_hour 传下去，
+                # 任务按原排程小时判定，不会因为实际钟点变了而整轮跳过。
+                day_key = time.strftime("%Y-%m-%d", now)
+                now_minute = cur_hour * 60 + cur_min
+                fired = self._hour_fired.get(day_key)
+                if fired is None:
+                    self._hour_fired = {day_key: set()}
+                    fired = self._hour_fired[day_key]
+                due_hour = None
+                due_target = None
+                for hour in sorted(self.all_hours):
+                    if hour in fired:
+                        continue
+                    target = self._hour_trigger_minute(day_key, hour)
+                    if target <= now_minute <= target + 5:
+                        if due_target is None or target < due_target:
+                            due_hour, due_target = hour, target
+                if due_hour is not None:
+                    fired.add(due_hour)
+                    if due_target == due_hour * 60:
+                        reason = f"整点排程命中 ({due_hour:02d}:00)"
+                    else:
+                        reason = f"错峰排程命中 ({due_hour:02d}:{due_target % 60:02d})"
                     try:
-                        self._execute_cycle(reason)
+                        self._execute_cycle(reason, due_hour=due_hour)
                     except Exception as exc:
                         self.log(f"排程执行异常: {exc}")
                     time.sleep(65) # 避开当前这一分钟重复触发
@@ -326,6 +359,71 @@ class Scheduler:
             return slot
         return ""
 
+    def _settings_dir(self):
+        """调度器读取设置用的目录：优先账号池目录，回退 ACCOUNTS_DIR。"""
+        return (getattr(self.pool, "dir", "") or
+                os.environ.get("ACCOUNTS_DIR", "") or "")
+
+    def _intl_checkin_on(self):
+        """国际版自动签到开关（默认开启；读盘异常按关闭处理）。"""
+        directory = self._settings_dir()
+        if not directory:
+            return True
+        try:
+            return bool(wb_settings.intl_checkin_enabled(directory))
+        except Exception:
+            return False
+
+    def _intl_daily_chat_on(self):
+        """国际版每日网页活跃总开关（默认关闭；读盘异常按关闭处理）。"""
+        directory = self._settings_dir()
+        if not directory:
+            return False
+        try:
+            return bool(wb_settings.intl_daily_chat_enabled(directory))
+        except Exception:
+            return False
+
+    def _checkin_delay(self):
+        """相邻两个签到尝试之间的随机延时（秒），默认 (3.0, 8.0)。"""
+        directory = self._settings_dir()
+        if directory:
+            try:
+                lo, hi = wb_settings.checkin_delay_range(directory)
+                if hi <= 0:
+                    return 0.0
+                if hi <= lo:
+                    return lo
+                return random.uniform(lo, hi)
+            except Exception:
+                pass
+        lo = float(getattr(wb_settings, "CHECKIN_DELAY_MIN_DEFAULT", 3.0))
+        hi = float(getattr(wb_settings, "CHECKIN_DELAY_MAX_DEFAULT", 8.0))
+        if hi <= 0:
+            return 0.0
+        if hi <= lo:
+            return lo
+        return random.uniform(lo, hi)
+
+    def _hour_trigger_minute(self, day_key, hour):
+        """某个整点任务的触发分钟（从 0 点起算的分钟数）；当日缓存不漂移。"""
+        hour = int(hour)
+        base = hour * 60
+        jitter = int(getattr(self, "checkin_jitter_minutes", 0) or 0)
+        if jitter <= 0:
+            return base
+        # 错峰不能跨过当天午夜，也不超过本地设置上限 120 分钟。
+        max_jitter = min(jitter, 120, max(0, 24 * 60 - 1 - base))
+        if max_jitter <= 0:
+            return base
+        for key in list(self._hour_jitter_map):
+            if key[0] != day_key:
+                self._hour_jitter_map.pop(key, None)
+        cache_key = (day_key, hour)
+        if cache_key not in self._hour_jitter_map:
+            self._hour_jitter_map[cache_key] = base + random.randint(0, max_jitter)
+        return self._hour_jitter_map[cache_key]
+
     def _reload_schedule(self):
         """Re-read the configurable hours; keep the current grid on failure.
 
@@ -353,18 +451,29 @@ class Scheduler:
                 wb_settings.daily_chat_times(directory))
         except Exception:
             pass
+        try:
+            jitter = int(wb_settings.checkin_jitter_minutes(directory))
+        except Exception:
+            jitter = self.checkin_jitter_minutes
+        if jitter != self.checkin_jitter_minutes:
+            self._hour_jitter_map.clear()
+        self.checkin_jitter_minutes = jitter
+        intl_checkin = hours["checkin"]
         changed = (hours["checkin"] != self.checkin_hours
+                   or intl_checkin != self.intl_checkin_hours
                    or hours["travel"] != self.travel_hours
                    or hours["keepalive"] != self.keepalive_hours
                    or hours["cat"] != self.cat_hours
                    or times != self.daily_chat_times)
         self.checkin_hours = hours["checkin"]
+        self.intl_checkin_hours = intl_checkin
         self.travel_hours = hours["travel"]
         self.keepalive_hours = hours["keepalive"]
         self.cat_hours = hours["cat"]
         self.daily_chat_times = times
-        self.all_hours = sorted(set(self.checkin_hours + self.travel_hours
-                                    + self.keepalive_hours + self.cat_hours))
+        self.all_hours = sorted(set(self.checkin_hours + self.intl_checkin_hours
+                                    + self.travel_hours + self.keepalive_hours
+                                    + self.cat_hours))
         if changed:
             self._calc_next_fire()
         return changed
@@ -397,17 +506,18 @@ class Scheduler:
         return {"ok": True, "msg": "已触发后台调度执行"}
 
     def _execute_cycle(self, trigger_reason="周期巡检", force=False,
-                       daily_chat_only=False):
+                       daily_chat_only=False, due_hour=None):
         if not self._run_lock.acquire(blocking=False):
             self.log(f"跳过本次巡检 ({trigger_reason})：上一轮仍在执行")
             return
         try:
-            self._run_cycle(trigger_reason, force, daily_chat_only)
+            self._run_cycle(trigger_reason, force, daily_chat_only,
+                            due_hour=due_hour)
         finally:
             self._run_lock.release()
 
     def _run_cycle(self, trigger_reason="周期巡检", force=False,
-                   daily_chat_only=False):
+                   daily_chat_only=False, due_hour=None):
         self.last_run_time = time.strftime("%Y-%m-%d %H:%M:%S")
         self.log(f"开始执行任务 ({trigger_reason})...")
         if not self.pool or not self.pool.accounts:
@@ -416,29 +526,57 @@ class Scheduler:
 
         refreshed_count = 0
         checkin_count = 0
+        intl_checkin_count = 0
         report_count = 0
         travel_count = 0
         daily_chat_count = 0
         daily_chat_targets = []
-        cycle_hour = time.localtime().tm_hour
+        # 错峰触发跨过整点时，任务仍按原排程小时判定（due_hour 由调度循环传入）。
+        cycle_hour = due_hour if due_hour is not None else time.localtime().tm_hour
         run_checkin = (not daily_chat_only
                        and (force or cycle_hour in self.checkin_hours))
+        # 国际版签到独立按固定签到时段执行，并受 intl_checkin_enabled 开关控制。
+        run_intl_checkin = (not daily_chat_only and self._intl_checkin_on()
+                            and (force or cycle_hour in self.intl_checkin_hours))
         run_travel = (not daily_chat_only
                       and (force or cycle_hour in self.travel_hours))
         run_keepalive = (not daily_chat_only
                          and (force or cycle_hour in self.keepalive_hours))
         run_cat = (not daily_chat_only
                    and (force or cycle_hour in self.cat_hours))
+        # 国际版每日网页活跃：总开关关闭时 0 开销跳过，不调用任何网页会话逻辑。
+        activity_on = self._intl_daily_chat_on()
+        if daily_chat_only and not activity_on:
+            self.log("国际版每日网页活跃已在设置中关闭，跳过本轮网页活跃排程")
+            return
+        if not activity_on and not daily_chat_only:
+            if not self._intl_daily_chat_notice:
+                self._intl_daily_chat_notice = True
+                self.log("国际版每日网页活跃已在设置中关闭，自动排程跳过")
+        elif activity_on:
+            self._intl_daily_chat_notice = False
         # 时段永远存在（面板留空时是「今天随机抽的两个」），所以国际版活跃只按
         # 时段触发；启动后的第一次巡检额外补跑一次当天还没活跃的账号。
-        catchup = self._consume_startup_catchup()
-        run_daily_chat = (force or daily_chat_only or catchup
-                          or (not self.daily_chat_times and run_checkin))
+        catchup = self._consume_startup_catchup() if activity_on else False
+        run_daily_chat = activity_on and (force or daily_chat_only or catchup
+                                          or (not self.daily_chat_times and run_checkin))
 
-        for idx, acc in enumerate(list(self.pool.accounts)):
-            if idx > 0:
-                # 账号间随机错峰防并发风控（2~5秒浮动延时，issue #394）
-                time.sleep(random.uniform(2.0, 5.0))
+        accounts = list(self.pool.accounts)
+        random.shuffle(accounts)
+        did_prev_upstream = False
+        account_touched = False
+
+        def pause_if_needed():
+            """相邻账号的上游操作之间随机延时（同一账号连续任务不重复等）。"""
+            nonlocal account_touched, did_prev_upstream
+            if not account_touched and did_prev_upstream:
+                delay = self._checkin_delay()
+                if delay > 0:
+                    time.sleep(delay)
+            account_touched = True
+
+        for acc in accounts:
+            account_touched = False
             uid8 = acc.uid[:8] if acc.uid else "?"
             # 上游账号级风控限制（403 / code 11140）中的账号一律跳过：无人值守
             # 的巡检/打卡再去「试探」一次，只会让同一台设备上的其他账号连坐。
@@ -471,27 +609,47 @@ class Scheduler:
                     else:
                         detail = "到期时间未知"
                     self.log(f"账号 [{uid8}] Token {detail}，执行主动保活刷新...")
+                    pause_if_needed()
                     if acc.refresh():
                         refreshed_count += 1
                         self.log(f"✓ 账号 [{uid8}] Token 自动保活刷新成功")
                     else:
                         self.log(f"! 账号 [{uid8}] Token 保活刷新失败: {acc.last_error}")
 
-            # 2. 如果是国内版账号，检查每日签到与猫猫旅行
+            # 2. 每日签到：国内版走 checkin_hours；国际版走固定签到时段 + 开关过滤。
+            #    打乱顺序后批量执行，相邻两次真实签到尝试之间加随机延时；
+            #    对瞬时错误（请求处理中/429/超时等）做 1 次 5~10s 退避重试。
+            checkin_due = (run_checkin if acc.realm == "cn"
+                           else run_intl_checkin if acc.realm == "intl" else False)
+            if task_active and checkin_due and acc.can_checkin():
+                realm_label = "国内版" if acc.realm == "cn" else "国际版"
+                self.log(f"检测到{realm_label}账号 [{uid8}] 今日尚未签到，执行自动签到...")
+                pause_if_needed()
+                try:
+                    import wb_accounts
+                    res = wb_accounts.checkin_with_retry(
+                        acc, trigger="scheduler", log=self.log)
+                except Exception as exc:
+                    res = {"ok": False, "error": str(exc)}
+                if res.get("ok"):
+                    checkin_count += 1
+                    if acc.realm == "intl":
+                        intl_checkin_count += 1
+                    if res.get("state") == "already":
+                        self.log(f"✓ 账号 [{uid8}] 今日已签到: {res.get('msg')}")
+                    else:
+                        self.log(f"✓ {realm_label}账号 [{uid8}] 自动签到成功: {res.get('msg')}")
+                else:
+                    self.log(f"! {realm_label}账号 [{uid8}] 自动签到未成功: "
+                             f"{res.get('error') or res.get('msg')}")
+                time.sleep(1.0)
+
+            # 3. 国内版账号：活跃上报、猫猫旅行与夜猫子任务
             if acc.realm == "cn" and task_active:
                 if run_checkin:
-                    if acc.can_checkin():
-                        self.log(f"检测到国内版账号 [{uid8}] 今日尚未签到，执行自动签到...")
-                        res = acc.checkin(trigger="scheduler")
-                        if res.get("ok"):
-                            checkin_count += 1
-                            self.log(f"✓ 账号 [{uid8}] 自动签到成功: {res.get('msg')}")
-                        else:
-                            self.log(f"! 账号 [{uid8}] 自动签到未成功: {res.get('error') or res.get('msg')}")
-                        time.sleep(1.0)
-
                     if acc.can_report_activity():
                         self.log(f"检测到国内版账号 [{uid8}] 今日尚未活跃上报，执行对话活跃上报...")
+                        pause_if_needed()
                         res = acc.report_activity()
                         if res.get("ok"):
                             report_count += 1
@@ -502,6 +660,7 @@ class Scheduler:
 
                 if run_travel:
                     # 检查猫猫旅行
+                    pause_if_needed()
                     tr = do_cat_travel(acc)
                     if tr.get("action") in ("claim", "depart"):
                         travel_count += 1
@@ -509,6 +668,7 @@ class Scheduler:
                     time.sleep(1.0)
 
                     # 连登管家闭环（补签保连登 -> 礼包/补偿 -> 连登兑换 -> 自动抽奖）
+                    pause_if_needed()
                     bonus = wb_tasks.run_streak_bonus(acc)
                     if bonus.get("logs"):
                         for l in bonus["logs"]:
@@ -518,20 +678,26 @@ class Scheduler:
                 if run_cat:
                     # 01:00 夜猫子专属任务: black_cat 只在 23:00-08:00 上报计数,
                     # 之前这个整点只是空转通用巡检, 从未真正上报过夜猫事件。
+                    pause_if_needed()
                     night = wb_tasks.run_night_growth(acc)
                     for line in night.get("logs", []):
                         self.log(f"🌙 {line}")
                     time.sleep(1.0)
 
-            # 3. 如果是国际版账号，检查每日活跃对话 (送 30/50 积分福利)
+            # 4. 如果是国际版账号，检查每日活跃对话 (送 30/50 积分福利)
             if acc.realm == "intl" and task_active and run_daily_chat:
                 if acc.can_daily_chat():
                     daily_chat_targets.append(acc)
 
+            if account_touched:
+                did_prev_upstream = True
+
         if daily_chat_targets:
             daily_chat_count = self._run_daily_chat_batch(daily_chat_targets)
 
-        self.log(f"巡检完成：Token保活 {refreshed_count} 个，国内签到 {checkin_count} 个，活跃上报 {report_count} 个，猫猫日常 {travel_count} 个，国际活跃 {daily_chat_count} 个")
+        self.log(f"巡检完成：Token保活 {refreshed_count} 个，签到 {checkin_count} 个"
+                 f"（国际版 {intl_checkin_count} 个），活跃上报 {report_count} 个，"
+                 f"猫猫日常 {travel_count} 个，国际活跃 {daily_chat_count} 个")
 
     def _daily_chat_concurrency(self):
         directory = getattr(self.pool, "dir", "") or ""
@@ -746,14 +912,16 @@ class Scheduler:
             return "/".join("%02d:00" % h for h in hours)
 
         checkin = _hhmm(self.checkin_hours)
+        intl_checkin = _hhmm(self.intl_checkin_hours)
+        intl_label = intl_checkin if self._intl_checkin_on() else "未启用"
         travel = _hhmm(self.travel_hours)
         keepalive = _hhmm(self.keepalive_hours)
         cat = _hhmm(self.cat_hours)
         mode_cn = ("整点排程 (签到 %s · 猫猫旅行 %s · 每日活跃上报 · "
                    "Token保活 %s · 夜猫 %s) + 模型额度窗口探针"
                    % (checkin, travel, keepalive, cat))
-        mode_intl = ("账号 Token 自动保活与凭证常驻 (每日 %s 集中巡检) "
-                     "+ 模型额度窗口探针" % keepalive)
+        mode_intl = ("国际版每日签到 %s · 账号 Token 自动保活与凭证常驻 (每日 %s 集中巡检) "
+                     "+ 模型额度窗口探针" % (intl_label, keepalive))
         return {
             "enabled": self.enabled,
             "mode": mode_cn,

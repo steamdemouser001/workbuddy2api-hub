@@ -100,6 +100,7 @@ class CycleScopeTests(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="daily-schedule-cycle-")
         wb_settings.set_daily_chat_times(self.dir, [])
+        wb_settings.set_intl_daily_chat_enabled(self.dir, True)
         self.acc = mock.MagicMock()
         self.acc.uid = "u1"
         self.acc.realm = "intl"

@@ -67,23 +67,25 @@ import uuid
 
 # 5.8.4 实测（国际版桌面客户端抓包）: 对话请求的版本号与 UA。
 # UA 末段 CLI/2.161.0 是客户端内置 CLI 的版本，不是桌面端自己的版本。
-DESKTOP_VERSION_INTL = "5.8.4"
+DESKTOP_VERSION_INTL = "5.12.5"
 # 对话请求由客户端内置 CLI 子进程发出，该进程带 CLIENT_INFO_IDE_TYPE=WorkBuddy
 # （sidecar-manager.js 硬编码），buildUserAgent 里 platform 段取它、application
 # 段取 product.json 的 applicationName（国际版为 workbuddy-ai），所以首段是大写
 # WorkBuddy、次段是小写 workbuddy-ai。
 # 注意 Electron 主进程自己发的旁路请求（msg-center / conversations）UA 是
 # workbuddy-ai/... workbuddy-ai/...，两者不是同一条链路，别照抄错。
-DESKTOP_UA_INTL = "WorkBuddy/5.8.4 workbuddy-ai/5.8.4 CLI/2.161.0"
+DESKTOP_CLI_INTL = "2.181.0"
+DESKTOP_UA_INTL = "WorkBuddy/5.12.5 workbuddy-ai/5.12.5 CLI/2.181.0"
 # 国内版桌面端：2026-10-18 两区桌面端实跑（Go 版抓包记录）为 5.8.3、
 # 内置 CLI 2.161.0；第二段按国内版是 WorkBuddy（国际版是 workbuddy-ai）。
-DESKTOP_VERSION_CN = "5.8.3"
-DESKTOP_UA_CN = "WorkBuddy/5.8.3 WorkBuddy/5.8.3 CLI/2.161.0"
+DESKTOP_VERSION_CN = "5.13.1"
+DESKTOP_CLI_CN = "2.185.0"
+DESKTOP_UA_CN = "WorkBuddy/5.13.1 WorkBuddy/5.13.1 CLI/2.185.0"
 
 #: 官方 CodeBuddy CLI 的版本号：npm 包 @tencent-ai/codebuddy-code 的 package
 #: version。product.json 没有覆盖 platformVersion / productVersion，所以
 #: buildUserAgent 的两段（CLI / CodeBuddy）都用它。2.168.2 为官方包解包核对值。
-DEFAULT_IDE_VERSION = "2.168.2"
+DEFAULT_IDE_VERSION = "2.191.3"
 #: 官方 CLI 的 UA 公式（dist 里的 buildUserAgent）：
 #:   <platform>/<platformVersion> + <applicationName|productName>/<productVersion>
 #:   + 可选 userAgentExtension
@@ -157,8 +159,8 @@ CLI_BODY_DROP_FIELDS = ("metadata", "conversation_id", "previous_response_id")
 # `<platform>/<platformVersion> <productName>/<productVersion>`；其中
 # platformVersion 是宿主的 VSCode 版本（扩展从 vscode.env 取），hub 没有宿主，
 # 默认 1.119.0，可用 WB_VSCODE_IDE_VERSION 覆盖。
-VSCODE_PRODUCT_VERSION = "4.12.39997873"
-VSCODE_IDE_VERSION = "1.119.0"
+VSCODE_PRODUCT_VERSION = "4.12.44272834"
+VSCODE_IDE_VERSION = "1.151.1"
 VSCODE_PLATFORM = "VSCode"
 VSCODE_PRODUCT_NAME = "CodeBuddy"
 
@@ -189,11 +191,11 @@ DEFAULT_WORKBUDDY_PRODUCT_VERSION = VSCODE_PRODUCT_VERSION
 _VERSION_DEFAULTS = {
     "desktop_intl": DESKTOP_VERSION_INTL,
     "desktop_cn": DESKTOP_VERSION_CN,
-    "desktop_cli": "2.161.0",
+    "desktop_cli": DESKTOP_CLI_INTL,
     "vscode_product": VSCODE_PRODUCT_VERSION,
     "vscode_ide": VSCODE_IDE_VERSION,
     "cli": DEFAULT_IDE_VERSION,
-    "sdk": "6.25.0",
+    "sdk": "7.2.0",
     "node": "v22.21.1",
 }
 #: 面板改过的版本号（settings.json 的 identity_versions）。只改发出去的字符串，
@@ -228,9 +230,45 @@ def desktop_version(realm):
 
 def desktop_ua(realm):
     app = desktop_version(realm)
-    cli = _version("desktop_cli")
+    if realm == "cn" and "desktop_cli" not in _VERSION_OVERRIDES:
+        cli = DESKTOP_CLI_CN
+    else:
+        cli = _version("desktop_cli")
     product = "WorkBuddy" if realm == "cn" else "workbuddy-ai"
     return "WorkBuddy/%s %s/%s CLI/%s" % (app, product, app, cli)
+
+
+def checkin_ua(realm):
+    """签到请求使用的官方桌面端 Electron UA（对齐桌面端 5.12.x / 5.13.x）。"""
+    ver = desktop_version(realm)
+    if realm == "cn":
+        brand = "WorkBuddy/%s" % ver
+    else:
+        brand = "WorkBuddyAI/%s workbuddy-ai/%s" % (ver, ver)
+    return (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) %s Chrome/138.0.7204.251 Electron/37.10.3 Safari/537.36"
+        % brand
+    )
+
+
+def _client_platform():
+    """Lowercase OS platform token for X-Client-Platform (windows/darwin/linux)."""
+    name = _identity_os().strip().lower()
+    if name in ("macos", "darwin"):
+        return "darwin"
+    if name in ("windows", "win32"):
+        return "windows"
+    return name or "linux"
+
+
+def desktop_client_headers(realm):
+    """官方桌面端 5.11.3+ / 5.11.7+ 出站携带的 X-Client-* 三头。"""
+    return {
+        "X-Client-Version": desktop_version(realm),
+        "X-Client-Platform": _client_platform(),
+        "X-Client-Product": "WorkBuddy" if realm == "cn" else "workbuddy-ai",
+    }
 
 
 def vscode_product_version():
@@ -523,6 +561,7 @@ def build_identity_headers(product, realm, uid, token,
             "X-Conversation-Message-ID": msg_id,
             "X-Request-ID": msg_id,
         }
+        headers.update(desktop_client_headers(realm))
         compat = desktop_chat_compat_enabled()
         headers.update(trace_headers(with_parent=compat))
         if compat:
@@ -596,6 +635,7 @@ def build_identity_headers(product, realm, uid, token,
             "X-Agent-Intent": "craft",
             "X-Agent-Purpose": "conversation",
             "X-Agent-Runtime": CLI_AGENT_RUNTIME,
+            "X-Agent-Core": "agent-cli",
             "X-Agent-Type": "main",
             "X-IDE-Type": "CLI",
             "X-IDE-Name": "CLI",

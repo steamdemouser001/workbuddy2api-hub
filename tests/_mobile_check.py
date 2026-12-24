@@ -457,9 +457,9 @@ def run_checks(filter_name):
             goto_tab(page, "mihomo")
             page.wait_for_timeout(800)
             disp = page.evaluate(
-                "document.querySelector('#mihomoAssignList tbody tr') ? getComputedStyle(document.querySelector('#mihomoAssignList tbody tr')).display : 'none'"
+                "document.querySelector('#mihomoPortsList tbody tr') ? getComputedStyle(document.querySelector('#mihomoPortsList tbody tr')).display : 'none'"
             )
-            check("mihomo-assign-cards", disp in ("grid", "none"), disp)
+            check("mihomo-port-cards", disp in ("grid", "none"), disp)
             page.screenshot(
                 path=os.path.join(SHOTS, "phone-mihomo.png"), full_page=True
             )
