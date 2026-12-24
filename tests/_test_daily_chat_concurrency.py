@@ -137,6 +137,7 @@ class BatchTests(unittest.TestCase):
 class CycleCollectsIntlAccountsTests(unittest.TestCase):
     def test_cycle_hands_intl_accounts_to_the_batch(self):
         directory = tempfile.mkdtemp(prefix="daily-conc-cycle-")
+        wb_settings.set_intl_daily_chat_enabled(directory, True)
         intl = [make_account("i1"), make_account("i2")]
         pool = FakePool(directory, intl)
         sched = wb_scheduler.Scheduler(pool)
@@ -155,7 +156,8 @@ class CycleCollectsIntlAccountsTests(unittest.TestCase):
              mock.patch.object(wb_scheduler.time, "localtime",
                                return_value=at_nine):
             sched._run_cycle()
-        self.assertEqual(seen, intl)
+        self.assertEqual(sorted(a.uid for a in seen),
+                         sorted(a.uid for a in intl))
 
 
 if __name__ == "__main__":

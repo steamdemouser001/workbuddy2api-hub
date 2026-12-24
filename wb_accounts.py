@@ -542,7 +542,7 @@ def checkin_is_transient_result(res):
 def checkin_with_retry(account, trigger="manual", retries=1, log=None):
     """单次签到执行 + 瞬时错误最多重试 1 次（退避 5~10 秒）。
 
-    供批量签到调度或面板批量入口调用；单账号手动直接调 account.checkin() 不走这里。
+    供批量签到调度或面板批量入口调用；单账号手动直接调 checkin 方法不走这里。
     """
     res = account.checkin(trigger=trigger)
     attempts = max(0, min(1, int(retries or 0)))
@@ -4323,17 +4323,20 @@ def is_balance_exhausted_text(message, detail=None):
         if not text:
             continue
         payload = _parse_json_dict(text)
-        if payload:
+        if payload is not None:
             status = payload.get("status") or payload.get("httpStatus")
             code = _extract_error_code(payload)
             if is_balance_exhausted_error(status, code, text):
                 return True
             if code == 14018:
                 return True
+            # 结构化 JSON 只信 code 字段：requestId 等自由文本里出现「14018」
+            # 或「code 14018」不是业务码，不能据此误判成余额耗尽。
+            continue
         low = text.lower()
         if "14018" in text:
             # 14018 只在明确以业务码/错误码出现或带 HTTP 429 时认，避免 requestId 子串误伤
-            if (re.search(r"(?:\"code\"\s*:\s*|code[=:\s]\s*)14018\b", low)
+            if (re.search(r"(?:\"code\"\s*:\s*|code[=:]\s*)14018\b", low)
                     or re.search(r"\bhttp\s+429\b", low)):
                 return True
         if re.search(r"\bhttp\s+402\b", low):

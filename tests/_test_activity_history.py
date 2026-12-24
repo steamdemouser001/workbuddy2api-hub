@@ -26,6 +26,7 @@ import wb_accounts
 import wb_activity
 import wb_proxy
 import wb_scheduler
+import wb_settings
 
 SAFE_FIELDS = {"ts", "uid", "nickname", "realm", "task", "trigger", "ok", "message"}
 
@@ -73,6 +74,10 @@ class IsolatedCase(unittest.TestCase):
         self.addCleanup(self.dir.cleanup)
         wb_activity.set_data_dir(self.dir.name)
         self.addCleanup(wb_activity.set_data_dir, None)
+        # 旧用例验证「国际版网页活跃已开启」时的记录行为；新的默认关闭由
+        # _test_intl_checkin 覆盖。
+        wb_settings.set_intl_daily_chat_enabled(
+            os.environ.get("ACCOUNTS_DIR") or _TMP.name, True)
 
     def rows(self):
         """按写入顺序读出记录。"""
@@ -363,11 +368,11 @@ class RecordingTests(IsolatedCase):
 
     def test_guard_rejections_are_not_attempts(self):
         cn = self.account("cn", "cn-2")
-        intl = self.account("intl", "intl-4")
+        intl_apikey = self.account("intl", "intl-4", accessToken="ck_test-key")
         self.assertFalse(cn.daily_chat().get("ok"))
         self.assertFalse(cn.daily_chat_web().get("ok"))
-        self.assertFalse(intl.checkin().get("ok"))
-        self.assertEqual(self.rows(), [], "区域不符是调用方的问题，不是一次签到尝试")
+        self.assertFalse(intl_apikey.checkin().get("ok"))
+        self.assertEqual(self.rows(), [], "区域不符/静态Key拒绝不是一次签到尝试")
 
 
 class SchedulerRecordingTests(IsolatedCase):
@@ -400,11 +405,13 @@ class SchedulerRecordingTests(IsolatedCase):
             scheduler._run_cycle("测试第二轮", force=True)
 
         rows = self.rows()
-        self.assertEqual(first_round, 2, "两个到期账号各记一行")
-        self.assertEqual(len(rows), 2, "已完成的账号第二轮不该刷出假成功")
-        self.assertEqual(sorted(r["task"] for r in rows), ["checkin", "daily_chat"])
+        # 国内版到期签到 + 国际版到期签到 + 国际版每日活跃各记一行
+        self.assertEqual(first_round, 3, "三个到期动作各记一行")
+        self.assertEqual(len(rows), 3, "已完成的账号第二轮不该刷出假成功")
+        self.assertEqual(sorted(r["task"] for r in rows),
+                         ["checkin", "checkin", "daily_chat"])
         self.assertTrue(all(r["trigger"] == "scheduler" for r in rows))
-        self.assertEqual(len(calls), 1, "只有真正到期的那个账号签了一次")
+        self.assertEqual(len(calls), 2, "国内版与国际版各签了一次到")
 
 
 class CallSiteAuditTests(unittest.TestCase):

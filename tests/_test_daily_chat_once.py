@@ -17,6 +17,12 @@ from _isolated_dirs import isolated_data_dirs  # noqa: E402
 _TMP = isolated_data_dirs("wb-daily-once-")
 
 import wb_accounts  # noqa: E402
+import wb_settings  # noqa: E402
+
+
+def setUpModule():
+    # 旧用例验证「已开启」时的当日跳过语义；默认关闭由 _test_intl_checkin 覆盖。
+    wb_settings.set_intl_daily_chat_enabled(os.environ.get("ACCOUNTS_DIR") or _TMP.name, True)
 
 
 def today():
