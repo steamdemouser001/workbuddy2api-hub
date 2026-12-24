@@ -23,10 +23,16 @@
 在 docstring 中标明）。
 """
 
-import math
 import re
 
 CLIENT_ONLY_CHAT_FIELDS = ("store", "prompt_cache_retention")
+
+_INFINITY = float("inf")
+
+
+def _is_finite(number):
+    """等价于 math.isfinite：避免导入 math（Linux 上不在可移植运行时清单里）。"""
+    return number == number and number != _INFINITY and number != -_INFINITY
 
 _SCHEMA_NUMERIC_KEYS = (
     "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
@@ -136,7 +142,7 @@ def _coerce_schema_number(value):
     if isinstance(value, bool) or value is None:
         return None
     if isinstance(value, (int, float)):
-        if isinstance(value, float) and not math.isfinite(value):
+        if isinstance(value, float) and not _is_finite(value):
             return None
         return value
     if isinstance(value, str):
@@ -147,7 +153,7 @@ def _coerce_schema_number(value):
             num = float(s)
         except (TypeError, ValueError):
             return None
-        if not math.isfinite(num):
+        if not _is_finite(num):
             return None
         return int(num) if num.is_integer() else num
     return None
