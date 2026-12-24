@@ -27,13 +27,13 @@ class DefaultVersionTests(unittest.TestCase):
 
     def test_verified_defaults(self):
         self.assertEqual(wb_identity.desktop_ua("intl"),
-                         "WorkBuddy/5.8.4 workbuddy-ai/5.8.4 CLI/2.161.0")
+                         "WorkBuddy/5.12.5 workbuddy-ai/5.12.5 CLI/2.181.0")
         self.assertEqual(wb_identity.desktop_ua("cn"),
-                         "WorkBuddy/5.8.3 WorkBuddy/5.8.3 CLI/2.161.0")
+                         "WorkBuddy/5.13.1 WorkBuddy/5.13.1 CLI/2.185.0")
         self.assertEqual(wb_identity.vscode_ua(),
-                         "VSCode/1.119.0 CodeBuddy/4.12.39997873")
-        self.assertEqual(wb_identity.cli_version(), "2.168.2")
-        self.assertEqual(wb_identity.sdk_version(), "6.25.0")
+                         "VSCode/1.151.1 CodeBuddy/4.12.44272834")
+        self.assertEqual(wb_identity.cli_version(), "2.191.3")
+        self.assertEqual(wb_identity.sdk_version(), "7.2.0")
         self.assertEqual(wb_identity.node_version(), "v22.21.1")
 
     def test_desktop_override_changes_both_version_and_ua(self):
@@ -42,7 +42,7 @@ class DefaultVersionTests(unittest.TestCase):
         self.assertIn("WorkBuddy/9.9.9 WorkBuddy/9.9.9",
                       wb_identity.desktop_ua("cn"))
         # The other realm keeps its default.
-        self.assertEqual(wb_identity.desktop_version("intl"), "5.8.4")
+        self.assertEqual(wb_identity.desktop_version("intl"), "5.12.5")
 
     def test_vscode_and_cli_overrides(self):
         wb_identity.configure_versions({"vscode_product": "1.2.3",
@@ -60,7 +60,7 @@ class DefaultVersionTests(unittest.TestCase):
     def test_clearing_restores_defaults(self):
         wb_identity.configure_versions({"desktop_intl": "9.9.9"})
         wb_identity.configure_versions({})
-        self.assertEqual(wb_identity.desktop_version("intl"), "5.8.4")
+        self.assertEqual(wb_identity.desktop_version("intl"), "5.12.5")
 
 
 class SettingTests(unittest.TestCase):
@@ -130,7 +130,7 @@ class PasswordGateTests(unittest.TestCase):
         status, _body = self.save("wrong", {"desktop_cn": "9.9.9"})
         self.assertEqual(status, 401)
         self.assertEqual(wb_settings.identity_versions(self.dir), {})
-        self.assertEqual(wb_identity.desktop_version("cn"), "5.8.3")
+        self.assertEqual(wb_identity.desktop_version("cn"), "5.13.1")
 
     def test_default_panel_password_saves_and_applies(self):
         status, body = self.save("admin", {"desktop_cn": "9.9.9"})
