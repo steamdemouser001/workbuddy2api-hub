@@ -6459,6 +6459,68 @@ def proxy_slots_view():
     return out
 
 
+def prune_stale_mihomo_slots(active_rows=None):
+    """Remove proxy slots whose mihomo listener port is no longer active.
+
+    Only slots pointing at the mihomo listener host inside the listener port
+    pool are considered, so manually configured proxies are never touched. A
+    slot is stale when its URL is absent from `active_rows` (defaults to the
+    current enabled listener ports). Accounts bound to removed slots fall back
+    to direct/legacy proxies through drop_missing_bindings.
+    """
+    existing = wb_settings.proxy_slots(ACCOUNTS_DIR)
+    if active_rows is None:
+        active_rows = wb_mihomo.slot_port_urls(ACCOUNTS_DIR)
+    active_urls = set()
+    for row in active_rows or []:
+        url = wb_settings.normalize_proxy_url((row or {}).get("url"))
+        if url:
+            active_urls.add(url)
+    keep, removed = [], []
+    for entry in existing:
+        if (wb_mihomo.listener_port_of_url(entry.get("url"))
+                and entry.get("url") not in active_urls):
+            removed.append(entry)
+            continue
+        keep.append(entry)
+    if not removed:
+        return {"removed": 0, "unbound": 0, "ids": [],
+                "slots": proxy_slots_view()}
+    saved = wb_settings.set_proxy_slots(ACCOUNTS_DIR, keep)
+    dropped = 0
+    if POOL:
+        dropped = wb_settings.drop_missing_bindings(POOL, saved)
+        POOL.apply_proxy_slots(saved)
+    log("proxy slots: pruned %d stale mihomo slot(s), unbound %d account(s)"
+        % (len(removed), dropped))
+    return {
+        "removed": len(removed),
+        "unbound": dropped,
+        "ids": [entry.get("id") or "" for entry in removed],
+        "slots": proxy_slots_view(),
+    }
+
+
+def _prune_slots_on_mihomo_change():
+    """Background sync hook: drop slots for listeners that vanished."""
+    try:
+        if wb_mihomo.load_state(ACCOUNTS_DIR).get("enabled"):
+            prune_stale_mihomo_slots()
+    except Exception as exc:
+        log("proxy slots: prune after mihomo sync failed: %s" % str(exc)[:160])
+
+
+def mihomo_view_with_slot_prune():
+    """mihomo_status_view plus stale proxy-slot cleanup after listener changes."""
+    view = mihomo_status_view()
+    try:
+        if wb_mihomo.load_state(ACCOUNTS_DIR).get("enabled"):
+            view["slot_prune"] = prune_stale_mihomo_slots()
+    except Exception as exc:
+        log("proxy slots: prune after mihomo change failed: %s" % str(exc)[:160])
+    return view
+
+
 def mihomo_status_view():
     """Panel view of the standalone mihomo manager (see wb_mihomo.Manager.view)."""
     if MIHOMO is None:
@@ -21104,7 +21166,7 @@ class Handler(BaseHTTPRequestHandler):
             ok, err = MIHOMO.save_settings(payload)
             if not ok:
                 return self._error(400, err, "invalid_request_error")
-            return self._json(200, mihomo_status_view())
+            return self._json(200, mihomo_view_with_slot_prune())
         if path == "/mihomo/assign":
             # 旧账号直绑节点接口已移除：账号出口统一走代理槽。
             return self._error(410, "mihomo/assign has been removed; bind proxy slots instead",
@@ -21123,7 +21185,7 @@ class Handler(BaseHTTPRequestHandler):
             ok, err = MIHOMO.reload_from_state()
             if not ok:
                 return self._error(400, err, "invalid_request_error")
-            return self._json(200, mihomo_status_view())
+            return self._json(200, mihomo_view_with_slot_prune())
         return self._error(404, "not found", "invalid_request_error")
 
     def _handle_proxy_slots(self, path, payload):
@@ -21219,26 +21281,54 @@ class Handler(BaseHTTPRequestHandler):
                     if url:
                         port_rows.append({"url": url,
                                           "name": str(row.get("name") or "").strip()})
-            existing = wb_settings.proxy_slots(ACCOUNTS_DIR)
-            seen = {entry["url"] for entry in existing}
-            incoming = list(existing)
-            added = 0
-            for row in port_rows:
-                url = row["url"]
-                if not url or url in seen:
-                    continue
-                seen.add(url)
-                added += 1
-                incoming.append({"id": "", "name": row.get("name") or "",
-                                 "url": url, "enabled": True})
             try:
+                existing = wb_settings.proxy_slots(ACCOUNTS_DIR)
+                active_urls = {row["url"] for row in port_rows if row.get("url")}
+                incoming = []
+                removed_ids = []
+                for entry in existing:
+                    # Reconcile both ways: active listener ports are added
+                    # below, and mihomo-pool slots whose port is gone (node
+                    # listener closed) are dropped so no dead slots linger.
+                    if (wb_mihomo.listener_port_of_url(entry.get("url"))
+                            and entry["url"] not in active_urls):
+                        removed_ids.append(entry.get("id") or "")
+                        continue
+                    incoming.append(entry)
+                seen = {entry["url"] for entry in incoming}
+                added = 0
+                for row in port_rows:
+                    url = row["url"]
+                    if not url or url in seen:
+                        continue
+                    seen.add(url)
+                    added += 1
+                    incoming.append({"id": "", "name": row.get("name") or "",
+                                     "url": url, "enabled": True})
                 saved = wb_settings.set_proxy_slots(ACCOUNTS_DIR, incoming)
             except wb_settings.SettingsCorrupt as exc:
                 return self._error(409, str(exc), "settings_corrupt")
+            removed = len(removed_ids)
+            dropped = 0
             if POOL:
+                if removed:
+                    dropped = wb_settings.drop_missing_bindings(POOL, saved)
                 POOL.apply_proxy_slots(saved)
-            log("proxy slots: imported %d mihomo listener(s)" % added)
-            return self._json(200, {"slots": proxy_slots_view(), "added": added})
+            log("proxy slots: imported %d mihomo listener(s), pruned %d stale slot(s)"
+                % (added, removed))
+            return self._json(200, {
+                "slots": proxy_slots_view(),
+                "added": added,
+                "removed": removed,
+                "removed_ids": removed_ids,
+                "unbound": dropped,
+            })
+        if path == "/proxy/slots/prune-mihomo":
+            try:
+                result = prune_stale_mihomo_slots()
+            except wb_settings.SettingsCorrupt as exc:
+                return self._error(409, str(exc), "settings_corrupt")
+            return self._json(200, result)
         if path == "/proxy/discover":
             return self._json(200, {"candidates": discover_proxy_slots()})
         return self._error(404, "not found", "invalid_request_error")
@@ -23975,7 +24065,8 @@ def _bootstrap_runtime(args):
     POOL = wb_accounts.AccountPool(ACCOUNTS_DIR, log=log)
     POOL.load()
     global MIHOMO
-    MIHOMO = wb_mihomo.Manager(ACCOUNTS_DIR, log=log)
+    MIHOMO = wb_mihomo.Manager(ACCOUNTS_DIR, log=log,
+                               on_change=_prune_slots_on_mihomo_change)
     MIHOMO.bootstrap()
     POOL.apply_proxy_slots()
     # 免费模型精确判定钩子：供余额保护（14018/402）豁免免费模型时查询目录。
