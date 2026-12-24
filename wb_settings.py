@@ -17,6 +17,7 @@ import re
 import secrets
 import threading
 import time
+import urllib.parse
 
 DEFAULT_PANEL_PASSWORD = "admin"
 PBKDF2_ROUNDS = 120_000
@@ -3048,6 +3049,257 @@ def set_quota_scan_models(accounts_dir, models):
         data["quota_scan_models"] = cleaned
         save(accounts_dir, data)
     return cleaned
+
+
+_PROXY_SCHEMES = ("http", "https", "socks5", "socks5h")
+
+
+def normalize_proxy_url(value):
+    """Normalize an outbound proxy URL, keeping any user:pass@ credentials.
+
+    Bare ``host:port`` authorities are treated as ``http://`` proxies. Supported
+    schemes are ``http``, ``https``, ``socks5`` and ``socks5h`` (with or without
+    authentication); unsupported schemes or missing hosts return ``""``.
+    """
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    if "://" in raw:
+        scheme, _, rest = raw.partition("://")
+    else:
+        scheme, rest = "http", raw
+    scheme = scheme.strip().lower()
+    if scheme not in _PROXY_SCHEMES:
+        return ""
+    authority = rest.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0].strip()
+    if not authority:
+        return ""
+    userinfo = ""
+    if "@" in authority:
+        raw_userinfo, _, authority = authority.rpartition("@")
+        if ":" in raw_userinfo:
+            raw_user, raw_pass = raw_userinfo.split(":", 1)
+            userinfo = "%s:%s@" % (urllib.parse.quote(urllib.parse.unquote(raw_user), safe=""),
+                                  urllib.parse.quote(urllib.parse.unquote(raw_pass), safe=""))
+        else:
+            userinfo = "%s@" % urllib.parse.quote(urllib.parse.unquote(raw_userinfo), safe="")
+    authority = authority.strip()
+    if authority.startswith("["):
+        host, sep, tail = authority[1:].partition("]")
+        if not sep or (tail and not tail.startswith(":")):
+            return ""
+        host = host.strip()
+        port = tail[1:] if tail.startswith(":") else ""
+        host_text = "[%s]" % host if host else ""
+    else:
+        if ":" in authority:
+            host, _, port = authority.rpartition(":")
+        else:
+            host, port = authority, ""
+        host = host.strip()
+        host_text = host
+    if not host:
+        return ""
+    if port:
+        if not port.strip().isdigit():
+            return ""
+        port_num = int(port.strip())
+        if not (1 <= port_num <= 65535):
+            return ""
+        host_text += ":%d" % port_num
+    return "%s://%s%s" % (scheme, userinfo, host_text)
+
+
+_SLOT_ID_RE = re.compile(r"^slot-(\d+)$")
+
+
+def _clean_slot_entry(entry, fallback_id=None):
+    """Normalize one stored slot; returns None when unusable.
+
+    The exit fields are written by a probe and stay empty until one runs. An
+    empty name means "label this slot by its exit", which is what the panel
+    shows; it is never silently replaced by the id here, or the operator could
+    not tell an auto-named slot from a renamed one.
+    """
+    if not isinstance(entry, dict):
+        return None
+    url = normalize_proxy_url(entry.get("url"))
+    if not url:
+        return None
+    slot_id = str(entry.get("id") or "").strip()
+    if not slot_id:
+        slot_id = fallback_id or ""
+    try:
+        probed_at = int(entry.get("probed_at") or 0)
+    except (TypeError, ValueError):
+        probed_at = 0
+    enabled = entry.get("enabled", True)
+    return {
+        "id": slot_id,
+        "name": str(entry.get("name") or "").strip(),
+        "url": url,
+        "enabled": enabled is not False,
+        "ip": str(entry.get("ip") or "").strip(),
+        "country": str(entry.get("country") or "").strip(),
+        "country_code": str(entry.get("country_code") or "").strip().upper(),
+        "ip_type": str(entry.get("ip_type") or "").strip().lower(),
+        "isp": str(entry.get("isp") or "").strip(),
+        "asn": str(entry.get("asn") or "").strip(),
+        "probed_at": probed_at,
+    }
+
+
+def _next_slot_id(existing):
+    """Next unused `slot-<n>` id for a legacy list stored without ids."""
+    highest = 0
+    used = {str(entry.get("id") or "") for entry in existing}
+    highest = max([highest] + [int(m.group(1)) for m in
+                               (_SLOT_ID_RE.match(u) for u in used) if m])
+    candidate = highest + 1
+    while "slot-%d" % candidate in used:
+        candidate += 1
+    return "slot-%d" % candidate
+
+
+def _slot_seq(data):
+    """Highest slot number ever issued in this store."""
+    try:
+        return int(data.get("proxy_slot_seq") or 0)
+    except Exception:
+        return 0
+
+
+def proxy_slots(accounts_dir):
+    """Every configured proxy slot, in stored order."""
+    data = load(accounts_dir)
+    stored = data.get("proxy_slots")
+    if not isinstance(stored, list):
+        return []
+    out, seen = [], set()
+    for raw in stored:
+        entry = _clean_slot_entry(raw)
+        if entry and entry["url"] not in seen:
+            seen.add(entry["url"])
+            if not entry["id"] or any(e["id"] == entry["id"] for e in out):
+                entry["id"] = _next_slot_id(out)
+            out.append(entry)
+    return out
+
+
+def set_proxy_slots(accounts_dir, slots):
+    """Replace the whole slot list. Returns the stored list.
+
+    Ids are drawn from a counter that only ever grows. Accounts persist the
+    id they are bound to, so recycling a freed id would silently re-point an
+    existing account at a newly added slot's exit IP.
+    """
+    with _lock:
+        data = load(accounts_dir)
+        stored = data.get("proxy_slots")
+        stored = stored if isinstance(stored, list) else []
+        incoming = list(slots or []) if isinstance(slots, (list, tuple)) else []
+
+        seq = _slot_seq(data)
+        # Seed from both the incoming and the outgoing list, so an id that is
+        # being removed in this very save can never be handed to a new entry.
+        for entry in list(stored) + incoming:
+            if not isinstance(entry, dict):
+                continue
+            match = _SLOT_ID_RE.match(str(entry.get("id") or ""))
+            if match:
+                seq = max(seq, int(match.group(1)))
+        seq = max(seq, len(stored))
+
+        cleaned, seen = [], set()
+        for raw in incoming:
+            entry = _clean_slot_entry(raw)
+            if not entry or entry["url"] in seen:
+                continue
+            seen.add(entry["url"])
+            if not entry["id"] or any(e["id"] == entry["id"] for e in cleaned):
+                seq += 1
+                entry["id"] = "slot-%d" % seq
+            else:
+                match = _SLOT_ID_RE.match(entry["id"])
+                if match:
+                    seq = max(seq, int(match.group(1)))
+            cleaned.append(entry)
+        data["proxy_slots"] = cleaned
+        data["proxy_slot_seq"] = seq
+        save(accounts_dir, data)
+        return cleaned
+
+
+def update_proxy_slot(accounts_dir, slot_id, fields, defaults=None):
+    """Merge `fields` into one stored slot; returns the merged copy, or None.
+
+    Both the read and the write happen under the store lock. `defaults` are
+    applied only to fields that are still empty at write time, so a value the
+    operator typed while the caller was working is never overwritten by a
+    derived one.
+    """
+    slot_id = str(slot_id or "").strip()
+    if not slot_id:
+        return None
+    with _lock:
+        data = load(accounts_dir)
+        stored = data.get("proxy_slots")
+        stored = stored if isinstance(stored, list) else []
+        out, found = [], None
+        for raw in stored:
+            entry = _clean_slot_entry(raw)
+            if entry is None:
+                continue
+            if not entry["id"] or any(e["id"] == entry["id"] for e in out):
+                entry["id"] = _next_slot_id(out)
+            if entry["id"] == slot_id and found is None:
+                entry = dict(entry)
+                entry.update(fields or {})
+                for key, value in (defaults or {}).items():
+                    if not entry.get(key):
+                        entry[key] = value
+                clean_found = _clean_slot_entry(entry, fallback_id=slot_id)
+                if clean_found is not None:
+                    entry = clean_found
+                found = dict(entry)
+            out.append(entry)
+        if found is None:
+            return None
+        data["proxy_slots"] = out
+        save(accounts_dir, data)
+        return found
+
+
+def drop_missing_bindings(pool, slots):
+    """Clear bindings that point at a slot which no longer exists.
+
+    Only ``proxy_slot`` is cleared; the legacy manual ``proxy`` is left alone,
+    and every account's runtime ``proxy`` is re-resolved afterwards.
+    """
+    valid = {entry["id"] for entry in (slots or [])
+             if isinstance(entry, dict) and entry.get("id")}
+    changed = 0
+    for account in list(getattr(pool, "accounts", []) or []):
+        if getattr(account, "proxy_slot", "") and account.proxy_slot not in valid:
+            account.proxy_slot = ""
+            try:
+                account.save(pool.dir)
+            except Exception:
+                pass
+            changed += 1
+    if hasattr(pool, "apply_proxy_slots"):
+        pool.apply_proxy_slots(slots)
+    return changed
+
+
+def find_proxy_slot(accounts_dir, slot_id):
+    slot_id = str(slot_id or "").strip()
+    if not slot_id:
+        return None
+    for entry in proxy_slots(accounts_dir):
+        if entry["id"] == slot_id:
+            return entry
+    return None
 
 
 class PanelSessions(object):
