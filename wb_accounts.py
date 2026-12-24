@@ -18,6 +18,7 @@ import wb_atrest
 import wb_catalog
 import wb_identity
 import wb_settings
+import wb_socks5
 import wb_tiers
 import wb_upstream_pool
 import wb_webagent
@@ -166,6 +167,10 @@ class TLSVerifyError(RuntimeError):
     """The upstream certificate chain is not trusted by this process."""
 
 
+class LoginProxySlotError(ValueError):
+    """Requested OAuth login proxy slot does not exist or is disabled."""
+
+
 TLS_VERIFY_HINT = (
     "TLS 证书校验失败：上游证书链里有本机不信任的证书。常见于公司代理、"
     "Clash/Surge 等 HTTPS 解密，或 macOS 上 Python 没读到系统钥匙串里的根证书。"
@@ -283,9 +288,13 @@ def opener_for_proxy(proxy):
     with _OPENER_LOCK:
         opener = _OPENER_CACHE.get(proxy)
         if opener is None:
-            opener = urllib.request.build_opener(
-                urllib.request.ProxyHandler({"http": proxy, "https": proxy})
-            )
+            if wb_socks5.is_socks5_proxy(proxy):
+                opener = wb_socks5.build_opener(
+                    proxy, context=wb_upstream_pool.shared_ssl_context())
+            else:
+                opener = urllib.request.build_opener(
+                    urllib.request.ProxyHandler({"http": proxy, "https": proxy})
+                )
             _OPENER_CACHE[proxy] = opener
         return opener
 
@@ -299,12 +308,16 @@ def urlopen(req, timeout=30, proxy=""):
     同一条 TCP/TLS 连接，同一账号仍复用。不能逐字节对齐 urllib 语义的请求（非
     http(s) 目标、非 HTTP 代理、需要跟随的 3xx 重定向）由 PoolBypass 回退到下面
     这条原来的路，行为与改动前一致；WB_UPSTREAM_KEEPALIVE=0 时整条路径都与改动
-    前相同。
+    前相同。socks5:// / socks5h:// 代理直接走 wb_socks5 隧道 opener。
 
     头名保真：调用方若把有序 [(name, value)] 挂在 req.wb_exact_headers 上，
     池路径会原样发这些头名（见 wb_proxy.open_upstream）；没挂的请求（billing /
     登录 / 签到等）走原来的 .title() 路径，行为不变。
     """
+    proxy_str = str(proxy or "").strip()
+    if proxy_str and wb_socks5.is_socks5_proxy(proxy_str):
+        opener = opener_for_proxy(proxy_str)
+        return opener.open(req, timeout=timeout)
     if wb_upstream_pool.enabled():
         try:
             return wb_upstream_pool.urlopen(req, timeout=timeout, proxy=proxy)
@@ -436,6 +449,7 @@ TIER_TTL_SECONDS = 24 * 3600.0
 
 LOGIN_PENDING = 11217
 LOGIN_TTL_SECONDS = 600
+LOGIN_SLOT_AUTO = "auto"
 USER_AGENT = REALM_CONFIGS['intl']['chat_ua']
 
 #: 签到文案判据。10001 在本仓库**不是**「签到成功」专属码：活动补偿的
@@ -926,11 +940,13 @@ class Account(object):
         self.added_at = data.get("addedAt") or time.time()
         self.source = str(data.get("source")
                           or (SOURCE_API_KEY if self.is_api_key else "oauth"))
+        raw_proxy_slot = data.get("proxySlot")
+        if raw_proxy_slot is None:
+            raw_proxy_slot = data.get("proxy_slot")
+        self.proxy_slot = str(raw_proxy_slot or "").strip()
         self.proxy_legacy = str(data.get("proxy") or "").strip()
-        # Runtime-resolved value; recomputed by AccountPool.apply_mihomo_proxies().
+        # Runtime-resolved value; recomputed by AccountPool.apply_proxy_slots().
         self.proxy = self.proxy_legacy
-        # 运行期解析出的 mihomo 节点名（不落盘）；空 = 直连或旧代理。
-        self.proxy_node = ""
         self.enabled = data.get("enabled", True)
         # Task participation is independent of API dispatch: an account can be
         # disabled for traffic but still run check-in / growth / travel / daily
@@ -1157,6 +1173,7 @@ class Account(object):
             # 静态 API Key 账号：面板据此渲染「API Key」标签并隐藏签到/任务，
             # 导入导出也靠它把账号还原成同一类型。
             "apiKey": bool(self.is_api_key),
+            "proxySlot": self.proxy_slot,
             "proxy": self.proxy_legacy,
             "enabled": self.enabled,
             "tasksEnabled": bool(self.tasks_enabled),
@@ -1248,8 +1265,8 @@ class Account(object):
             "source": self.source,
             "apiKey": bool(self.is_api_key),
             "credentialMask": self.credential_mask(),
+            "proxySlot": self.proxy_slot,
             "proxy": self.proxy,
-            "proxyNode": self.proxy_node,
             "expiresAt": exp,
             "expiresIn": "expired" if is_token_expired else (_human_delta(exp - time.time()) if exp else None),
             "tokenExpired": is_token_expired,
@@ -4107,6 +4124,7 @@ class AccountPool(object):
         self.log = log or (lambda msg: None)
         self.accounts = []
         self.logins = {}
+        self._login_slot_reserved = set()
         self._lock = threading.RLock()
         self._cursor = 0
         # Smooth weighted round-robin state for the expiring-credits window,
@@ -4154,7 +4172,7 @@ class AccountPool(object):
                     self.accounts.append(account)
             self.apply_reserve_credits()
             self.apply_expiring_window()
-            self.apply_mihomo_proxies()
+            self.apply_proxy_slots()
             # 6004 的恢复时间跨重启有效：把还在恢复时间内的组合重新挂成模型
             # 冷却，否则重启会把它们重新放出去，直到下次撞 429 才又停。
             self.restore_model_caps()
@@ -4266,6 +4284,8 @@ class AccountPool(object):
                     account.last_checkin = existing.last_checkin
                 if not account.last_daily_chat and existing.last_daily_chat:
                     account.last_daily_chat = existing.last_daily_chat
+                if not account.proxy_slot and existing.proxy_slot:
+                    account.proxy_slot = existing.proxy_slot
                 if not account.proxy_legacy and existing.proxy_legacy:
                     account.proxy_legacy = existing.proxy_legacy
                 account.token_expired = False
@@ -4276,7 +4296,7 @@ class AccountPool(object):
             else:
                 self.accounts.append(account)
             account.save(self.dir)
-            self.apply_mihomo_proxies()
+            self.apply_proxy_slots()
             self.apply_reserve_credits()
             self.apply_expiring_window()
             return account
@@ -4357,7 +4377,7 @@ class AccountPool(object):
             (updated if existing else added).append(uid)
 
         if added or updated:
-            self.apply_mihomo_proxies()
+            self.apply_proxy_slots()
         return {
             "added": added,
             "updated": updated,
@@ -4378,7 +4398,7 @@ class AccountPool(object):
         if enabled:
             account.clear_error()
         account.save(self.dir)
-        self.apply_mihomo_proxies()
+        self.apply_proxy_slots()
         return account.public()
 
     def set_tasks_enabled(self, uid, tasks_enabled):
@@ -4436,43 +4456,51 @@ class AccountPool(object):
         if account is None:
             return None
         account.proxy_legacy = str(proxy or "").strip()
+        # A manual per-account proxy replaces slot routing for this account.
+        account.proxy_slot = ""
         account.save(self.dir)
-        self.apply_mihomo_proxies()
+        self.apply_proxy_slots()
         return account.public()
 
-    def apply_mihomo_proxies(self, assignments=None, port_map=None, labels=None):
-        """Re-resolve every account's runtime `proxy` from its mihomo node.
+    def apply_proxy_slots(self, slots=None):
+        """Re-resolve every account's runtime `proxy` from its bound slot.
 
-        The account -> node assignment lives in the standalone mihomo manager
-        state (wb_mihomo), managed from the Mihomo page; `proxy` stays a derived
-        runtime value so the many outbound call sites need no change. With the
-        account proxy switch off, accounts fall back to their legacy per-account
-        proxy, or direct.
+        `proxy_slot` is the persisted source of truth; `proxy` is a derived
+        runtime value so the many outbound call sites need no change.
         """
-        if assignments is None:
-            import wb_mihomo
-            assignments, port_map, labels = wb_mihomo.runtime_proxy_map(self.dir)
-        assignments = assignments or {}
-        port_map = port_map or {}
-        labels = labels or {}
+        if slots is None:
+            slots = wb_settings.proxy_slots(self.dir)
+        by_id = {entry["id"]: entry for entry in (slots or [])
+                 if isinstance(entry, dict) and entry.get("enabled") and entry.get("id")}
         with self._lock:
             for account in self.accounts:
-                node_key = assignments.get(account.uid) or ""
-                port = port_map.get(node_key) if node_key else None
-                if port:
-                    import wb_mihomo
-                    account.proxy = wb_mihomo.proxy_url(port)
-                    account.proxy_node = (labels.get(node_key)
-                                          or node_key.partition("::")[2]
-                                          or node_key)
+                slot = by_id.get(account.proxy_slot)
+                if slot:
+                    account.proxy = slot["url"]
                 else:
                     account.proxy = account.proxy_legacy
-                    account.proxy_node = ""
+
+    def set_proxy_slot(self, uid, slot_id):
+        account = self.get(uid)
+        if account is None:
+            return None
+        slot_id = str(slot_id or "").strip()
+        if slot_id and wb_settings.find_proxy_slot(self.dir, slot_id) is None:
+            return None
+        account.proxy_slot = slot_id
+        if not slot_id:
+            # Selecting "direct" must mean direct. A stale legacy URL left in
+            # place kept routing traffic through it, so the panel showed
+            # direct while the account was still proxied.
+            account.proxy_legacy = ""
+        account.save(self.dir)
+        self.apply_proxy_slots()
+        return account.public()
 
     def apply_reserve_credits(self, values=None, free_models=None):
         """Re-resolve the low-credit guard for every account.
 
-        Same shape as apply_mihomo_proxies(): settings.json is the source of
+        Same shape as apply_proxy_slots(): settings.json is the source of
         truth and the per-account value is derived here, so the request path
         needs no extra settings lookup. `values` is the guard resolved per
         realm ({"global": g, "intl": ..., "cn": ...}); each account picks its
@@ -4718,7 +4746,7 @@ class AccountPool(object):
                 if enabled:
                     account.clear_error()
                 account.save(self.dir)
-        self.apply_mihomo_proxies()
+        self.apply_proxy_slots()
 
     def set_all_tasks_enabled(self, tasks_enabled, realm=None):
         """Bulk-switch task participation without touching LLM dispatch."""
@@ -5147,7 +5175,63 @@ class AccountPool(object):
             return None, "is ambiguous"
         return None, "was not found"
 
-    def start_login(self, realm="intl", platform="CLI"):
+    def start_login(self, realm="intl", platform="CLI", proxy_slot=None):
+        slot_id, proxy_url = self._login_proxy(proxy_slot)
+        try:
+            result = self._start_login(realm, platform, slot_id, proxy_url)
+            result["proxySlot"] = slot_id or ""
+            return result
+        finally:
+            # Once _start_login has registered self.logins[state], the pending
+            # login itself holds the slot; explicit picks never reserved one.
+            with self._lock:
+                self._login_slot_reserved.discard(slot_id)
+
+    def _login_proxy(self, slot_id=None, taken_slots=(), exclude_uids=None):
+        """Resolve the egress used by one OAuth login (start + poll).
+
+        Returns ``(slot_id, proxy_url)``; ``("", "")`` means direct.
+        - ``slot_id`` empty / None: direct (configured slots are only used when
+          asked for).
+        - ``slot_id == LOGIN_SLOT_AUTO``: random enabled slot not bound to an
+          enabled account, not listed in ``taken_slots``, and not held by an
+          unexpired pending login or an in-flight reservation. When no free
+          slot exists, falls back to direct ``("", "")``.
+        - Explicit ``slot_id``: must be an enabled slot, else raises
+          ``LoginProxySlotError``.
+
+        ``exclude_uids``: optional iterable of account uids whose own bound
+        slots do not count as occupied (for re-login of existing accounts).
+        """
+        wanted = str(slot_id or "").strip()
+        if not wanted:
+            return "", ""
+        slots = [s for s in wb_settings.proxy_slots(self.dir) if s.get("enabled")]
+        if wanted != LOGIN_SLOT_AUTO:
+            for s in slots:
+                if s["id"] == wanted:
+                    return s["id"], s["url"]
+            raise LoginProxySlotError(
+                "proxy slot %s does not exist or is disabled" % wanted)
+        now = time.time()
+        excluded_uids = {str(u) for u in (exclude_uids or ()) if u}
+        with self._lock:
+            taken = {a.proxy_slot for a in self.accounts
+                     if getattr(a, "enabled", True)
+                     and getattr(a, "proxy_slot", "")
+                     and str(a.uid) not in excluded_uids}
+            taken |= {str(t) for t in (taken_slots or ()) if t}
+            taken |= {str(i.get("proxy_slot") or "") for i in self.logins.values()
+                      if now - i.get("created", 0) <= LOGIN_TTL_SECONDS}
+            taken |= self._login_slot_reserved
+            free = [s for s in slots if s["id"] not in taken]
+            if not free:
+                return "", ""
+            pick = random.choice(free)
+            self._login_slot_reserved.add(pick["id"])
+        return pick["id"], pick["url"]
+
+    def _start_login(self, realm, platform, slot_id, proxy_url):
         cfg = get_realm_config(realm)
         url = "%s%s?platform=%s" % (cfg["chat_upstream"], AUTH_STATE_PATH, urllib.parse.quote(str(platform)))
         headers = {
@@ -5159,14 +5243,17 @@ class AccountPool(object):
             "Referer": cfg["origin"] + "/",
         }
         payload = http_json(url, data=b"{}", method="POST", headers=headers,
-                            timeout=30, retries=3, log=self.log)
+                            timeout=30, retries=3, log=self.log, proxy=proxy_url)
         data = payload.get("data") or {}
         state = data.get("state")
         auth_url = data.get("authUrl")
         if not state or not auth_url:
             raise RuntimeError("auth/state returned no state/authUrl: %s" % payload)
         with self._lock:
-            self.logins[state] = {"created": time.time(), "platform": platform, "realm": realm}
+            self.logins[state] = {
+                "created": time.time(), "platform": platform, "realm": realm,
+                "proxy_slot": slot_id or "", "proxy_url": proxy_url or "",
+            }
         return {"state": state, "authUrl": auth_url, "realm": realm, "platform": platform}
 
     def poll_login(self, state):
@@ -5179,6 +5266,7 @@ class AccountPool(object):
             with self._lock: self.logins.pop(state, None)
             return {"status": "expired", "message": "login window expired - start again"}
         realm = info.get("realm") or "intl"
+        proxy_url = info.get("proxy_url") or ""
         cfg = get_realm_config(realm)
         url = "%s%s?state=%s" % (cfg["chat_upstream"], AUTH_TOKEN_PATH, urllib.parse.quote(state))
         headers = {
@@ -5190,7 +5278,7 @@ class AccountPool(object):
             "Referer": cfg["origin"] + "/",
         }
         try:
-            payload = http_json(url, method="GET", headers=headers, timeout=30, retries=2)
+            payload = http_json(url, method="GET", headers=headers, timeout=30, retries=2, proxy=proxy_url)
         except Exception as exc:
             return {"status": "pending", "message": "poll error: %s" % exc}
         code = payload.get("code")
@@ -5209,7 +5297,7 @@ class AccountPool(object):
             acct_headers = dict(headers)
             acct_headers["Authorization"] = "Bearer " + token
             req_acct = urllib.request.Request(acct_url, method="GET", headers=acct_headers)
-            with urllib.request.urlopen(req_acct, timeout=15) as resp_acct:
+            with urlopen(req_acct, timeout=15, proxy=proxy_url) as resp_acct:
                 profile = json.loads(resp_acct.read().decode("utf-8"))
                 profile_data = profile.get("data") or {}
                 nickname = str(profile_data.get("nickname") or "")
@@ -5225,6 +5313,7 @@ class AccountPool(object):
             "expiresAt": normalize_epoch(data.get("expiresAt")) or jwt_exp(token),
             "source": "oauth",
             "enabled": True,
+            "proxySlot": info.get("proxy_slot") or "",
         })
         self.add(account)
         if realm == "cn":
@@ -5620,6 +5709,12 @@ def normalise_import_row(row, realm=None):
         raise ValueError("cannot determine uid (no uid field and no sub claim)")
 
     tasks_enabled = pick("tasksEnabled")
+    proxy_slot = pick("proxySlot")
+    if proxy_slot is None:
+        proxy_slot = pick("proxy_slot")
+    proxy_legacy = pick("proxy")
+    if proxy_legacy is None and isinstance(row, dict):
+        proxy_legacy = row.get("proxy_legacy")
     return {
         "uid": uid,
         "nickname": str(pick("nickname") or ""),
@@ -5632,6 +5727,8 @@ def normalise_import_row(row, realm=None):
         "expiresAt": (0 if api_key
                       else normalize_epoch(pick("expiresAt")) or jwt_exp(token)),
         "source": str(pick("source") or (SOURCE_API_KEY if api_key else "import")),
+        "proxySlot": str(proxy_slot or "").strip(),
+        "proxy": str(proxy_legacy or "").strip(),
         "enabled": True,
         # Imported accounts start with tasks on (they are new to this pool);
         # an export that carries the flag keeps the operator's choice.
