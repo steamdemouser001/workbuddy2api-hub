@@ -174,6 +174,31 @@ def port_count():
     return n if n > 0 else PORT_COUNT_DEFAULT
 
 
+def listener_port_of_url(url):
+    """Return the listener port when `url` targets this mihomo listener pool.
+
+    Slots created from mihomo listeners use slot_proxy_url(port). Recognizing
+    the listener host + port-pool range lets stale-slot pruning drop only those
+    slots while leaving manually configured proxies untouched. Returns 0 for
+    any URL that does not point at the listener pool.
+    """
+    raw = str(url or "").strip()
+    if not raw:
+        return 0
+    try:
+        parsed = urllib.parse.urlsplit(raw)
+        host = (parsed.hostname or "").lower()
+        port = int(parsed.port or 0)
+    except (TypeError, ValueError):
+        return 0
+    if not host or host != slot_proxy_host().lower():
+        return 0
+    base = port_base()
+    if base <= port < base + port_count():
+        return port
+    return 0
+
+
 def _unquote_yaml_scalar(value):
     text = str(value or "").strip()
     if not text:
@@ -648,6 +673,10 @@ def slot_port_urls(accounts_dir):
     /proxy/slots/import-mihomo route to register mihomo listeners as slots.
     """
     state = load_state(accounts_dir)
+    if not state.get("enabled"):
+        # With listening switched off mihomo reloads its base config, so none
+        # of the pool ports are actually listening.
+        return []
     port_map = state.get("port_map") or {}
     enabled = set(state.get("enabled_nodes") or [])
     rows = []

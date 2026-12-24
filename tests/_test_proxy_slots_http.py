@@ -29,6 +29,9 @@ class FakeHandler(object):
     def _handle_proxy_slots(self, path, payload):
         return wb_proxy.Handler._handle_proxy_slots(self, path, payload)
 
+    def _handle_mihomo(self, path, payload):
+        return wb_proxy.Handler._handle_mihomo(self, path, payload)
+
     def _route_accounts_login_start(self, payload):
         return wb_proxy.Handler._route_accounts_login_start(self, payload)
 
@@ -42,10 +45,13 @@ class SlotRouteTests(unittest.TestCase):
         self.addCleanup(self.dir.cleanup)
         self.old_dir = wb_proxy.ACCOUNTS_DIR
         self.old_pool = wb_proxy.POOL
+        self.old_mihomo = wb_proxy.MIHOMO
         wb_proxy.ACCOUNTS_DIR = self.dir.name
         wb_proxy.POOL = None
+        wb_proxy.MIHOMO = None
         self.addCleanup(setattr, wb_proxy, "ACCOUNTS_DIR", self.old_dir)
         self.addCleanup(setattr, wb_proxy, "POOL", self.old_pool)
+        self.addCleanup(setattr, wb_proxy, "MIHOMO", self.old_mihomo)
 
     def test_save_and_list_slots(self):
         h = FakeHandler()
@@ -127,6 +133,108 @@ class SlotRouteTests(unittest.TestCase):
         self.assertEqual(status, 200, body)
         self.assertEqual(body["added"], 1)
         self.assertEqual(body["slots"][0]["url"], "http://mihomo:17905")
+
+    def test_import_mihomo_prunes_stale_listener_slots(self):
+        wb_settings.set_proxy_slots(self.dir.name, [
+            {"id": "", "name": "keep", "url": "http://mihomo:17901", "enabled": True},
+            {"id": "", "name": "stale", "url": "http://mihomo:17902", "enabled": True},
+            {"id": "", "name": "manual", "url": "http://127.0.0.1:8080", "enabled": True},
+        ])
+        rows = [{"key": "k1", "name": "US 01", "port": 17901,
+                 "url": "http://mihomo:17901"}]
+        with mock.patch.object(wb_mihomo, "slot_port_urls", return_value=rows):
+            status, body = FakeHandler()._handle_proxy_slots(
+                "/proxy/slots/import-mihomo", {})
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["added"], 0)
+        self.assertEqual(body["removed"], 1)
+        self.assertEqual([s["url"] for s in body["slots"]],
+                         ["http://mihomo:17901", "http://127.0.0.1:8080"])
+
+    def test_prune_mihomo_slots_unbinds_removed_slot_accounts(self):
+        wb_settings.set_proxy_slots(self.dir.name, [
+            {"id": "", "name": "active", "url": "http://mihomo:17901", "enabled": True},
+            {"id": "", "name": "stale", "url": "http://mihomo:17902", "enabled": True},
+        ])
+        stale_id = wb_settings.proxy_slots(self.dir.name)[1]["id"]
+
+        class FakeAccount(object):
+            def __init__(self):
+                self.uid = "u1"
+                self.proxy_slot = stale_id
+                self.enabled = True
+                self.saved = 0
+
+            def save(self, _dir):
+                self.saved += 1
+
+        class FakePool(object):
+            def __init__(self, directory):
+                self.dir = directory
+                self.accounts = [FakeAccount()]
+                self.applied = None
+
+            def apply_proxy_slots(self, slots):
+                self.applied = slots
+
+        pool = FakePool(self.dir.name)
+        wb_proxy.POOL = pool
+        rows = [{"key": "k1", "name": "US 01", "port": 17901,
+                 "url": "http://mihomo:17901"}]
+        with mock.patch.object(wb_mihomo, "slot_port_urls", return_value=rows):
+            status, body = FakeHandler()._handle_proxy_slots(
+                "/proxy/slots/prune-mihomo", {})
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["removed"], 1)
+        self.assertEqual(body["unbound"], 1)
+        self.assertEqual(pool.accounts[0].proxy_slot, "")
+        self.assertEqual(pool.accounts[0].saved, 1)
+        self.assertEqual([s["url"] for s in body["slots"]],
+                         ["http://mihomo:17901"])
+        self.assertEqual([s["url"] for s in pool.applied],
+                         ["http://mihomo:17901"])
+
+    def test_prune_mihomo_with_no_active_listeners_clears_pool_slots(self):
+        wb_settings.set_proxy_slots(self.dir.name, [
+            {"id": "", "name": "a", "url": "http://mihomo:17901", "enabled": True},
+            {"id": "", "name": "m", "url": "http://127.0.0.1:8080", "enabled": True},
+        ])
+        with mock.patch.object(wb_mihomo, "slot_port_urls", return_value=[]):
+            status, body = FakeHandler()._handle_proxy_slots(
+                "/proxy/slots/prune-mihomo", {})
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["removed"], 1)
+        self.assertEqual([s["url"] for s in body["slots"]],
+                         ["http://127.0.0.1:8080"])
+
+    def test_mihomo_save_prunes_stale_listener_slots(self):
+        wb_mihomo.save_state(self.dir.name, {
+            "enabled": True,
+            "enabled_nodes": ["p:sub1::HK 01"],
+            "port_map": {"p:sub1::HK 01": 17901},
+            "node_info": {},
+        })
+        wb_settings.set_proxy_slots(self.dir.name, [
+            {"id": "", "name": "HK 01", "url": "http://mihomo:17901", "enabled": True},
+            {"id": "", "name": "HK 02", "url": "http://mihomo:17902", "enabled": True},
+        ])
+
+        class FakeMihomo(object):
+            def save_settings(self, payload):
+                return True, ""
+
+            def view(self, pool=None):
+                return {"enabled": True, "ports": [
+                    {"key": "p:sub1::HK 01", "name": "HK 01", "port": 17901,
+                     "url": "http://mihomo:17901"}]}
+
+        wb_proxy.MIHOMO = FakeMihomo()
+        status, body = FakeHandler()._handle_mihomo("/mihomo/save", {
+            "enabled": True, "enabled_nodes": ["p:sub1::HK 01"]})
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["slot_prune"]["removed"], 1)
+        stored = wb_settings.proxy_slots(self.dir.name)
+        self.assertEqual([s["url"] for s in stored], ["http://mihomo:17901"])
 
     def test_corrupt_settings_returns_409(self):
         with open(wb_settings.settings_path(self.dir.name), "w",

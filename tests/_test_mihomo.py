@@ -277,6 +277,24 @@ check("slot_port_urls uses API hostname by default",
           {"key": "p:sub1::HK 01", "name": "HK 01", "port": 17901, "url": "http://mihomo:17901"},
           {"key": "p:sub1::US 01", "name": "US 01", "port": 17902, "url": "http://mihomo:17902"},
       ], M.slot_port_urls(d_slot))
+check("listener_port_of_url recognizes pool URLs only",
+      M.listener_port_of_url("http://mihomo:17901") == 17901
+      and M.listener_port_of_url("socks5://mihomo:17902") == 17902
+      and M.listener_port_of_url("http://other:17901") == 0
+      and M.listener_port_of_url("http://mihomo:19091") == 0
+      and M.listener_port_of_url("not a url") == 0,
+      [M.listener_port_of_url(u) for u in (
+          "http://mihomo:17901", "socks5://mihomo:17902", "http://other:17901",
+          "http://mihomo:19091", "not a url")])
+d_off = new_dir("slot-urls-off")
+M.save_state(d_off, {
+    "enabled": False,
+    "enabled_nodes": ["p:sub1::US 01"],
+    "port_map": {"p:sub1::US 01": 17901},
+    "node_info": {},
+})
+check("slot_port_urls empty while listeners disabled",
+      M.slot_port_urls(d_off) == [], M.slot_port_urls(d_off))
 set_env(WB_MIHOMO_SLOT_PROXY_HOST="host.docker.internal")
 check("WB_MIHOMO_SLOT_PROXY_HOST overrides host",
       [r["url"] for r in M.slot_port_urls(d_slot)] == [
@@ -420,6 +438,8 @@ state = M.load_state(accounts_dir)
 check("disable preserves enabled_nodes",
       state["enabled"] is False and state["enabled_nodes"] == [node_a["key"], node_b["key"]], state)
 check("disable reloads base config", fake.last_config_path == "/root/.config/mihomo/config.yaml", fake.last_config_path)
+check("disabled listeners expose no slot port URLs",
+      M.slot_port_urls(accounts_dir) == [], M.slot_port_urls(accounts_dir))
 check("runtime map still empty for accounts when disabled", M.runtime_proxy_map(accounts_dir) == ({}, {}, {}))
 
 ok, err = mgr.save_settings({"enabled": True})

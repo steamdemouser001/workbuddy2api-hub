@@ -23,6 +23,9 @@ check(html.includes('id="mihomoPortsSection"'), '缺少节点监听端口区块'
 check(html.includes('id="btnSyncMihomoSlots"')
       && html.includes('syncMihomoPortsToSlots(this)'),
       '缺少「同步监听端口到代理槽」按钮');
+check(html.includes('pruneStaleMihomoSlots(this)')
+      && script.includes('function pruneStaleMihomoSlots('),
+      '缺少「清理失效代理槽」按钮或处理函数');
 check(html.includes('id="proxySlotsSection"') && html.includes('id="slotState"'),
       '缺少账号代理槽设置区块');
 check(html.includes('一键分配代理') && html.includes('autoAssignSlots(this)'),
@@ -59,6 +62,8 @@ const EN = {
   '同步监听端口到代理槽': 'Sync listener ports to proxy slots',
   '全选当前搜索结果': 'Select all filtered results',
   '保存并应用监听': 'Save & apply listeners',
+  '清理失效代理槽': 'Prune stale proxy slots',
+  '没有失效的 mihomo 代理槽': 'No stale mihomo proxy slots',
 };
 const HANT = {
   'Mihomo 代理': 'Mihomo 代理',
@@ -68,6 +73,8 @@ const HANT = {
   '同步监听端口到代理槽': '同步監聽埠到代理槽',
   '全选当前搜索结果': '全選目前搜尋結果',
   '保存并应用监听': '儲存並套用監聽',
+  '清理失效代理槽': '清理失效代理槽',
+  '没有失效的 mihomo 代理槽': '沒有失效的 mihomo 代理槽',
 };
 for(const [zh, en] of Object.entries(EN)){
   check(html.includes(`"${zh}": "${en}"`), '英文词典缺少或不匹配：' + zh);
@@ -131,7 +138,8 @@ dom.installDom({
       const results = [{key: 'p:sub1::US 01', ok: true, delay_ms: 88, error: ''}];
       return reply({results: results, status: STATUS});
     }
-    if(u === '/proxy/slots/import-mihomo') return reply({slots: [SLOT_ROW], added: 1});
+    if(u === '/proxy/slots/import-mihomo') return reply({slots: [SLOT_ROW], added: 1, removed: 0, unbound: 0});
+    if(u === '/proxy/slots/prune-mihomo') return reply({slots: [], removed: 2, unbound: 1, ids: ['slot-2', 'slot-3']});
     if(u === '/proxy/slots') return reply({slots: [SLOT_ROW]});
     if(u.indexOf('/accounts') === 0) return reply({accounts: []});
     if(u.indexOf('/usage') === 0) return reply({accounts: [], data: [], rows: []});
@@ -151,6 +159,7 @@ const api = new Function(script + `
     loadMihomo, loadMihomoLogs, testMihomoNode, testAllMihomoNodes,
     reloadMihomo, saveMihomoEnabled, saveMihomoListeners, toggleMihomoListenNode,
     mihomoSelectFilteredListeners, syncMihomoPortsToSlots, renderMihomoNodes,
+    pruneStaleMihomoSlots,
     status: () => MIHOMO,
     slots: () => PROXY_SLOTS,
     listenDirty: () => MIHOMO_LISTEN_DIRTY,
@@ -245,6 +254,17 @@ const api = new Function(script + `
         '同步到代理槽应提交当前监听端口列表');
   check(api.slots().length === 1 && api.slots()[0].id === 'slot-1',
         '同步后应刷新本地代理槽列表');
+
+  CALLS.length = 0;
+  const pruneBtn = {disabled: false, textContent: ''};
+  await api.pruneStaleMihomoSlots(pruneBtn);
+  const pruneCall = CALLS.find(c => c.url === '/proxy/slots/prune-mihomo');
+  check(pruneCall && pruneCall.method === 'POST',
+        '清理按钮应调用 /proxy/slots/prune-mihomo');
+  check(CALLS.some(c => c.url === '/proxy/slots'),
+        '清理后应刷新代理槽列表');
+  check(pruneBtn.disabled === false && pruneBtn.textContent === '清理失效代理槽',
+        '清理后按钮应恢复可用状态');
 
   console.log('OK ' + checks + ' checks');
 })().catch(err => {

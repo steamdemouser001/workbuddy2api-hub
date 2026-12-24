@@ -2965,6 +2965,16 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     " 个代理槽": " proxy slots",
     "已同步 ": "Synced ",
     " 个监听端口到代理槽": " listener ports to proxy slots",
+    "清理失效代理槽": "Prune stale proxy slots",
+    "清理中...": "Pruning...",
+    "已清理 ": "Pruned ",
+    " 个失效代理槽": " stale proxy slots",
+    "，解绑 ": ", unbound ",
+    " 个账号": " account(s)",
+    "；已清理 ": "; pruned ",
+    "没有失效的 mihomo 代理槽": "No stale mihomo proxy slots",
+    "清理失败: ": "Prune failed: ",
+    "有未保存的代理槽改动，清理会放弃这些改动。继续？": "There are unsaved proxy-slot edits; pruning discards them. Continue?",
     "没有可同步的监听端口：请先在 Mihomo 页勾选节点并保存监听。": "No listener ports to sync: enable listeners for nodes on the Mihomo page and save first.",
     "同步代理槽失败: ": "Failed to sync proxy slots: ",
     "批量探测完成：": "Batch probe finished: ",
@@ -3733,6 +3743,16 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     " 个代理槽": " 個代理槽",
     "已同步 ": "已同步 ",
     " 个监听端口到代理槽": " 個監聽埠到代理槽",
+    "清理失效代理槽": "清理失效代理槽",
+    "清理中...": "清理中...",
+    "已清理 ": "已清理 ",
+    " 个失效代理槽": " 個失效代理槽",
+    "，解绑 ": "，解綁 ",
+    " 个账号": " 個帳號",
+    "；已清理 ": "；已清理 ",
+    "没有失效的 mihomo 代理槽": "沒有失效的 mihomo 代理槽",
+    "清理失败: ": "清理失敗：",
+    "有未保存的代理槽改动，清理会放弃这些改动。继续？": "有未儲存的代理槽改動，清理會放棄這些改動。繼續？",
     "没有可同步的监听端口：请先在 Mihomo 页勾选节点并保存监听。": "沒有可同步的監聽埠：請先在 Mihomo 頁勾選節點並儲存監聽。",
     "同步代理槽失败: ": "同步代理槽失敗：",
     "批量探测完成：": "批次探測完成：",
@@ -5135,6 +5155,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
           <button class="sec" onclick="mihomoSelectFilteredListeners(true, this)">全选当前搜索结果</button>
           <button class="sec" onclick="mihomoSelectFilteredListeners(false, this)">清空选择</button>
           <button class="sec" onclick="saveMihomoListeners(this)">保存并应用监听</button>
+          <button class="sec" onclick="pruneStaleMihomoSlots(this)">清理失效代理槽</button>
           <button class="primary" id="btnSyncMihomoSlots" onclick="syncMihomoPortsToSlots(this)">同步监听端口到代理槽</button>
         </div>
       </div>
@@ -5263,6 +5284,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="sec" onclick="importMihomoSlotsToEditor(this)" title="导入 mihomo 监听端口">从 mihomo 同步监听端口</button>
+          <button class="sec" onclick="pruneStaleMihomoSlots(this)">清理失效代理槽</button>
           <button class="sec" onclick="probeAllProxySlots(this)">批量探测</button>
           <button class="sec" onclick="addProxySlotRow()">+ 新增代理槽</button>
           <button class="primary" onclick="saveProxySlots(this)">保存代理槽</button>
@@ -15058,7 +15080,8 @@ async function saveApiKeys(btn){
      GET  /proxy/slots              → {slots: [{id,name,label,url,enabled,ip,country,...,bound}]}
      POST /proxy/slots/save         {slots: [...]} → {slots: [...]}
      POST /proxy/slots/test         {id}           → {ok, exit_ip, country, ip_type, ..., slot}
-     POST /proxy/slots/import-mihomo {} 或 {ports} → {slots: [...], added: N}
+     POST /proxy/slots/import-mihomo {} 或 {ports} → {slots: [...], added: N, removed: M, unbound: U}
+     POST /proxy/slots/prune-mihomo {} → {slots: [...], removed: N, unbound: U, ids: [...]}
      POST /accounts/set             {uid, proxySlot}（单字段增量更新，不影响其他账号字段）
    mihomo 服务接口：
      GET  /mihomo/status       → 服务状态、实时导入节点、enabled_nodes、ports
@@ -15341,6 +15364,37 @@ async function probeAllProxySlots(btn){
   }
 }
 
+function slotPruneText(removed, unbound){
+  const n = Number(removed || 0);
+  if(!n) return '';
+  const m = Number(unbound || 0);
+  return '已清理 ' + n + ' 个失效代理槽' + (m ? '，解绑 ' + m + ' 个账号' : '');
+}
+
+async function pruneStaleMihomoSlots(btn){
+  // 手动清理：删除监听端口已关闭、仍留在代理槽列表里的 mihomo 槽位。
+  if(SLOTS_DIRTY && !confirm('有未保存的代理槽改动，清理会放弃这些改动。继续？')) return;
+  if(btn){ btn.disabled = true; btn.textContent = '清理中...'; }
+  try{
+    const r = await postJSON('/proxy/slots/prune-mihomo', {});
+    PROXY_SLOTS = (r && r.slots) || [];
+    SLOTS_DIRTY = false;
+    renderProxySlots();
+    const removed = Number((r && r.removed) || 0);
+    const unbound = Number((r && r.unbound) || 0);
+    if(removed){
+      toast(slotPruneText(removed, unbound), 'ok');
+      await loadAccounts();
+    }else{
+      toast('没有失效的 mihomo 代理槽', 'ok');
+    }
+  }catch(e){
+    toast('清理失败: ' + e.message, 'bad');
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = '清理失效代理槽'; }
+  }
+}
+
 async function importMihomoSlotsToEditor(btn){
   // 在设置页点同步：调后端 import-mihomo 直接落盘生成标准槽，然后刷新编辑器与账号表。
   if(btn){ btn.disabled = true; btn.textContent = '正在同步...'; }
@@ -15351,10 +15405,14 @@ async function importMihomoSlotsToEditor(btn){
     renderProxySlots();
     await loadAccounts();
     const added = Number((r && r.added) || 0);
-    if(added === 0 && !PROXY_SLOTS.length){
+    const pruneNote = slotPruneText(r && r.removed, r && r.unbound);
+    if(added === 0 && !pruneNote && !PROXY_SLOTS.length){
       toast('没有可同步的监听端口：请先在 Mihomo 页勾选节点并保存监听。', 'warn');
+    }else if(added === 0 && pruneNote){
+      toast(pruneNote, 'ok');
     }else{
-      toast('已同步 ' + (added || PROXY_SLOTS.length) + ' 个监听端口到代理槽', 'ok');
+      toast('已同步 ' + (added || PROXY_SLOTS.length) + ' 个监听端口到代理槽'
+        + (pruneNote ? '；' + pruneNote : ''), 'ok');
     }
   }catch(e){
     toast('同步代理槽失败: ' + e.message, 'bad');
@@ -15474,8 +15532,11 @@ async function saveMihomoEnabled(checked, el){
   const keys = Object.keys(sel).filter(k => sel[k]);
   try{
     const r = await postJSON('/mihomo/save', {enabled: !!checked, enabled_nodes: keys});
+    const pruneInfo = (r && r.slot_prune) || {};
     applyMihomoReply(r);
-    toast(checked ? '监听已启用' : '监听已关闭', 'ok');
+    const pruneNote = slotPruneText(pruneInfo.removed, pruneInfo.unbound);
+    if(pruneNote) await loadAccounts();
+    toast((checked ? '监听已启用' : '监听已关闭') + (pruneNote ? '；' + pruneNote : ''), 'ok');
   }catch(e){
     if(el) el.checked = !checked;
     toast('操作失败: ' + e.message, 'bad');
@@ -15677,12 +15738,15 @@ async function saveMihomoListeners(btn){
   const keys = Object.keys(sel).filter(k => sel[k]);
   try{
     const r = await postJSON('/mihomo/save', {enabled: true, enabled_nodes: keys});
+    const pruneInfo = (r && r.slot_prune) || {};
     applyMihomoReply(r);
     // 保存后按契约再拉一次最新状态，确保端口映射与服务端一致
     await loadMihomo(true);
-    toast(keys.length
+    const pruneNote = slotPruneText(pruneInfo.removed, pruneInfo.unbound);
+    if(pruneNote) await loadAccounts();
+    toast((keys.length
       ? ('监听端口已保存并重载：' + '已开启 ' + (MIHOMO.ports || []).length + ' 个监听端口，可点击「同步监听端口到代理槽」登记')
-      : '已关闭监听端口', 'ok');
+      : '已关闭监听端口') + (pruneNote ? '；' + pruneNote : ''), 'ok');
   }catch(e){
     toast('操作失败: ' + e.message, 'bad');
   }finally{
@@ -15703,10 +15767,14 @@ async function syncMihomoPortsToSlots(btn){
     SLOTS_DIRTY = false;
     renderProxySlots();
     const added = Number((r && r.added) || 0);
-    if(added === 0 && !slots.length){
+    const pruneNote = slotPruneText(r && r.removed, r && r.unbound);
+    if(added === 0 && !pruneNote && !slots.length){
       toast('没有可同步的监听端口：请先在 Mihomo 页勾选节点并保存监听。', 'warn');
+    }else if(added === 0 && pruneNote){
+      toast(pruneNote, 'ok');
     }else{
-      toast('已同步 ' + added + ' 个监听端口到代理槽', 'ok');
+      toast('已同步 ' + added + ' 个监听端口到代理槽'
+        + (pruneNote ? '；' + pruneNote : ''), 'ok');
     }
     await loadProxySlots(true);
   }catch(e){
