@@ -225,13 +225,18 @@ check("uuid7 is time-ordered and version 7",
       (a7, b7))
 
 print()
-print("[6] the desktop identity matches the 5.8.4 capture")
+print("[6] the desktop identity matches the 5.12.5 capture")
 d = wb_identity.build_identity_headers("workbuddy", "intl", "u1", "tok")
-check("X-IDE-Version is 5.8.4", d.get("X-IDE-Version") == "5.8.4",
+check("X-IDE-Version is 5.12.5", d.get("X-IDE-Version") == "5.12.5",
       d.get("X-IDE-Version"))
 check("the UA is the captured one",
-      d.get("User-Agent") == "WorkBuddy/5.8.4 workbuddy-ai/5.8.4 CLI/2.161.0",
+      d.get("User-Agent") == "WorkBuddy/5.12.5 workbuddy-ai/5.12.5 CLI/2.181.0",
       d.get("User-Agent"))
+check("X-Client-* headers present for intl desktop",
+      d.get("X-Client-Version") == "5.12.5"
+      and d.get("X-Client-Product") == "workbuddy-ai"
+      and d.get("X-Client-Platform") in ("windows", "darwin", "linux"),
+      (d.get("X-Client-Version"), d.get("X-Client-Product"), d.get("X-Client-Platform")))
 check("X-Product is SaaS", d.get("X-Product") == "SaaS", d.get("X-Product"))
 check("X-Agent-Type / X-Agent-Purpose / X-Agent-Intent",
       (d.get("X-Agent-Type"), d.get("X-Agent-Purpose"), d.get("X-Agent-Intent"))
@@ -249,10 +254,10 @@ check("the desktop trace keeps its old shape (no parent span, b3 in three parts)
       (d.get("X-B3-ParentSpanId"), d.get("b3")))
 check("the CN desktop keeps its own version and UA",
       wb_identity.build_identity_headers("workbuddy", "cn", "u1", "tok")["X-IDE-Version"]
-      == "5.8.3")
+      == "5.13.1")
 
 print()
-print("[6b] the CLI identity matches the official CodeBuddy CLI 2.168.2")
+print("[6b] the CLI identity matches the official CodeBuddy CLI 2.191.3")
 # 取值来源：官方 npm 包 @tencent-ai/codebuddy-code 2.168.2 解包（product.json 的
 # 产品常量 + dist 里的 header 常量 / buildUserAgent / 请求头组装 / 请求体处理器）。
 _pin_env = {"WB_IDENTITY_OS": "Windows", "WB_IDENTITY_ARCH": "x64",
@@ -261,12 +266,14 @@ _saved_env = {k: os.environ.get(k) for k in _pin_env}
 os.environ.update(_pin_env)
 cli = wb_identity.build_identity_headers("cli", "intl", "u1", "tok")
 check("the CLI UA is buildUserAgent's two segments (adapter drops the SDK UA)",
-      cli.get("User-Agent") == "CLI/2.168.2 CodeBuddy/2.168.2",
+      cli.get("User-Agent") == "CLI/2.191.3 CodeBuddy/2.191.3",
       cli.get("User-Agent"))
 check("the CLI X-IDE-* triple",
       (cli.get("X-IDE-Type"), cli.get("X-IDE-Name"), cli.get("X-IDE-Version"))
-      == ("CLI", "CLI", "2.168.2"),
+      == ("CLI", "CLI", "2.191.3"),
       (cli.get("X-IDE-Type"), cli.get("X-IDE-Name"), cli.get("X-IDE-Version")))
+check("the CLI X-Agent-Core is agent-cli",
+      cli.get("X-Agent-Core") == "agent-cli", cli.get("X-Agent-Core"))
 check("the CLI X-Product is SaaS", cli.get("X-Product") == "SaaS",
       cli.get("X-Product"))
 check("the CLI agent headers",
@@ -281,10 +288,10 @@ check("the CLI sends X-Private-Data=true on an enterprise account",
       wb_identity.build_identity_headers(
           "cli", "intl", "u1", "tok", enterprise_id="ent-1")["X-Private-Data"]
       == "true")
-# OpenAI Node SDK 6.25.0 的 x-stainless-* 指纹头（wire 上是小写）。
+# OpenAI Node SDK 7.2.0 的 x-stainless-* 指纹头（wire 上是小写）。
 stainless = {
     "x-stainless-lang": "js",
-    "x-stainless-package-version": "6.25.0",
+    "x-stainless-package-version": "7.2.0",
     "x-stainless-os": "Windows",
     "x-stainless-arch": "x64",
     "x-stainless-runtime": "node",
@@ -331,7 +338,7 @@ check("the CLI sends none of the headers the official CLI does not send",
                   "X-Device-Token", "X-Parent-Conversation-ID")) & set(cli)))
 check("the CN CLI carries the same official version",
       wb_identity.build_identity_headers("cli", "cn", "u1", "tok")["X-IDE-Version"]
-      == "2.168.2")
+      == "2.191.3")
 check("the official chat body encoding is gzip",
       wb_identity.REQUEST_CONTENT_ENCODING == "gzip"
       and wb_identity.gzip_body(b'{"a":1}')[:2] == b"\x1f\x8b")
@@ -346,7 +353,7 @@ cli_acc = A.Account(credential("cli"))
 cli_chat = cli_acc.headers(purpose="chat", session_key="sess-9")
 check("the CLI chat headers carry the official agent / trace family",
       (cli_chat.get("X-Agent-Runtime"), cli_chat.get("X-Agent-Purpose"),
-       cli_chat.get("X-IDE-Version")) == ("other", "conversation", "2.168.2")
+       cli_chat.get("X-IDE-Version")) == ("other", "conversation", "2.191.3")
       and bool(cli_chat.get("X-B3-ParentSpanId")),
       (cli_chat.get("X-Agent-Runtime"), cli_chat.get("X-IDE-Version"),
        cli_chat.get("X-B3-ParentSpanId")))

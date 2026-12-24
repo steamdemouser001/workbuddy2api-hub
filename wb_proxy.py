@@ -14835,10 +14835,10 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
         stage = candidates[0]
         return stage, (stage == cached_stage)
 
+    # 11-128 in-place rescue state (request-scoped, never charges or rotates).
+    rescue_on = rescue_11_128_enabled() and prompt_mode_config().get('mode') != 'custom'
     max_attempts = (1 if pinned is not None else
                     max(2, total) + 1 + (MAX_PRODUCT_SWITCHES if auto_switch else 0))
-    if rescue_on:
-        max_attempts += wb_rescue.MAX_RESCUE_ATTEMPTS_PER_REQUEST + 2
     # 官方 VSCode 扩展的 X-Conversation-ID 是 32hex、会话稳定；网关没有会话
     # 映射，至少保证同一次 open_upstream（含换号重试）里是同一个 id。桌面端 /
     # CLI 分支保持原行为（每次尝试各自新生成带连字符的 UUID），不受影响。
@@ -14850,8 +14850,6 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
     # tried 记的是「这一轮试过且失败」的账号，busy 只是「此刻没空」，等它的请求
     # 结束后这个账号完全可用，不该被当成失败账号影响熔断或亲和。
     busy = set()
-    # 11-128 in-place rescue state (request-scoped, never charges or rotates).
-    rescue_on = rescue_11_128_enabled() and prompt_mode_config().get('mode') != 'custom'
     rescue_base_body = None
     rescue_key = None
     rescue_body_override = None
@@ -14892,10 +14890,7 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
         while True:
             attempt += 1
             if attempt > max_attempts:
-                if rescue_uid is not None and rescue_attempts < wb_rescue.MAX_RESCUE_ATTEMPTS_PER_REQUEST:
-                    max_attempts += 1
-                else:
-                    break
+                break
             # 上一轮拿到的名额如果没被交出去（任何 continue/break 都意味着这次尝试
             # 没把响应交给调用方），在这里统一归还。成功路径会在 return 前把它绑到
             # 响应对象上并清空这个标记，所以只有失败路径会走到这里。
@@ -15034,6 +15029,7 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
                         next_st, fc = _next_rescue_stage()
                         if next_st:
                             rescue_attempts += 1
+                            attempt -= 1  # same-account rescue: does not consume the retry budget
                             rescue_stage_from_cache = fc
                             rescue_stage_active = next_st
                             rescue_body_override = wb_rescue.apply_rescue_stage(rescue_base_body, next_st)
@@ -15087,6 +15083,7 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
                         next_st, from_cache = _next_rescue_stage()
                         if next_st:
                             rescue_attempts += 1
+                            attempt -= 1  # same-account rescue: does not consume the retry budget
                             rescue_stage_active = next_st
                             rescue_stage_from_cache = from_cache
                             rescue_body_override = wb_rescue.apply_rescue_stage(rescue_base_body, next_st)

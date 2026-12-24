@@ -358,14 +358,14 @@ class IdentityOnRetryTests(unittest.TestCase):
         self.assertNotEqual(first["x-request-id"], second["x-request-id"])
         self.assertNotEqual(first["x-conversation-id"],
                             second["x-conversation-id"])
-        # 官方 CLI 2.168.2 的身份头（含 OpenAI Node SDK 6.25.0 的指纹头）。
+        # 官方 CLI 2.191.3 的身份头（含 OpenAI Node SDK 7.2.0 的指纹头）。
         self.assertEqual(first["user-agent"],
-                         "CLI/2.168.2 CodeBuddy/2.168.2")
-        self.assertEqual(first["x-ide-version"], "2.168.2")
+                         "CLI/2.191.3 CodeBuddy/2.191.3")
+        self.assertEqual(first["x-ide-version"], "2.191.3")
         self.assertEqual(first["x-agent-runtime"], "other")
         self.assertEqual(first["x-private-data"], "false")
         self.assertEqual(first["x-stainless-lang"], "js")
-        self.assertEqual(first["x-stainless-package-version"], "6.25.0")
+        self.assertEqual(first["x-stainless-package-version"], "7.2.0")
         self.assertEqual(first["x-stainless-runtime-version"], "v22.21.1")
         self.assertTrue(first["x-b3-parentspanid"])
         # 官方 CLI 的 chat 没有浏览器头，Accept 就是 application/json。
@@ -395,7 +395,7 @@ class IdentityOnRetryTests(unittest.TestCase):
                             second["x-conversation-request-id"])
         self.assertNotIn("x-b3-parentspanid", first)
         self.assertEqual(first["user-agent"],
-                         "WorkBuddy/5.8.4 workbuddy-ai/5.8.4 CLI/2.161.0")
+                         "WorkBuddy/5.12.5 workbuddy-ai/5.12.5 CLI/2.181.0")
         # 桌面端的请求体与浏览器头都保持原样（不 gzip）。
         self.assertNotIn("content-encoding", first)
         self.assertNotEqual(upstream.calls[0].data[:2], b"\x1f\x8b")

@@ -65,8 +65,10 @@ wb_modelsdev.py
 wb_pricing.py
 wb_probes.py
 wb_prompt.py
+wb_protocol_fix.py
 wb_proxy.py
 wb_quota_scan.py
+wb_rescue.py
 wb_scheduler.py
 wb_settings.py
 wb_tasks.py
