@@ -1,20 +1,26 @@
-"""独立 mihomo 服务客户端：实时导入节点、生成路由配置、管理账号代理分配。
+"""独立 mihomo 服务客户端：实时导入节点、测速、为选中节点开启独立监听端口。
 
 mihomo 作为独立 Docker 服务运行，订阅与基础配置由它自己的 config.yaml 维护。
-网关不再内置 mihomo 二进制、不再拉取或缓存订阅，只做三件事：
+网关不再内置 mihomo 二进制、不再拉取或缓存订阅，也不再把账号直接绑定到节点；
+账号出口统一走标准「代理槽」（proxySlot）。本模块只做四件事：
 
   * 通过 mihomo REST API（/providers/proxies 与 /proxies）实时读取节点；
-  * 把「每个节点一个 select 分组、每个被账号使用的节点一个 HTTP listener」
-    合并进 base config 的副本（wb-runtime.yaml），再调用 reload API 生效；
-  * 保存账号 -> 节点的分配与端口映射，供 Account.proxy 运行期解析。
+  * 按 enabled_nodes（要开监听端口的节点 key 列表）生成一个节点一个的 select
+    分组与 HTTP listener（0.0.0.0:<port>），合并进 base config 的副本
+    （wb-runtime.yaml），再调用 reload API 生效；
+  * 持久化稳定的节点 -> 监听端口映射（port_map）；
+  * 通过 slot_port_urls(accounts_dir) 提供监听端口代理 URL 列表，供
+    POST /proxy/slots/import-mihomo 登记为标准代理槽。
 
 配置通过环境变量指定：
-  WB_MIHOMO_API_URL           mihomo external-controller 地址（默认 127.0.0.1:19091）
+  WB_MIHOMO_API_URL           mihomo external-controller 地址（compose 中为 http://mihomo:19091）
   WB_MIHOMO_SECRET            API secret（未设时从 base config 的 secret 读取）
   WB_MIHOMO_SHARED_DIR        两容器共享的 mihomo 配置目录（默认 accounts/mihomo）
   WB_MIHOMO_REMOTE_CONFIG_DIR mihomo 容器内的配置目录（默认 /root/.config/mihomo）
-  WB_MIHOMO_PROXY_HOST        账号出口主机名（默认取 API URL 的主机名）
-  WB_MIHOMO_PORT_BASE / WB_MIHOMO_PORT_COUNT  账号出口端口池（默认 17901 / 60）
+  WB_MIHOMO_SLOT_PROXY_HOST   代理槽连接 mihomo 监听器使用的主机名
+                              （默认取 WB_MIHOMO_API_URL 的主机名，未设时为 mihomo）
+  WB_MIHOMO_PROXY_HOST        节点测速出口探测主机名（默认取 API URL 的主机名）
+  WB_MIHOMO_PORT_BASE / WB_MIHOMO_PORT_COUNT  监听端口池（默认 17901 / 60）
 
 只使用 Python 标准库，兼容 Python 3.9。
 """
@@ -32,7 +38,7 @@ import urllib.request
 
 import wb_ipintel
 
-# 账号出口的 HTTP listener 端口池：每个被使用的节点占一个端口。
+# 节点监听端口的 HTTP listener 端口池：每个开启监听的节点占一个端口。
 PORT_BASE_DEFAULT = 17901
 PORT_COUNT_DEFAULT = 60
 API_PORT_DEFAULT = 19091
@@ -122,6 +128,26 @@ def proxy_host():
 
 def proxy_url(port):
     host = proxy_host()
+    if ":" in host and not host.startswith("["):
+        host = "[" + host + "]"
+    return "http://%s:%d" % (host, int(port))
+
+
+def slot_proxy_host():
+    """Host that the gateway uses to reach mihomo's per-node listener ports."""
+    env = (os.environ.get("WB_MIHOMO_SLOT_PROXY_HOST") or "").strip()
+    if env:
+        return env
+    raw = (os.environ.get("WB_MIHOMO_API_URL") or "").strip()
+    if raw:
+        parsed = urllib.parse.urlsplit(raw if "://" in raw else "http://" + raw)
+        if parsed.hostname:
+            return parsed.hostname
+    return "mihomo"
+
+
+def slot_proxy_url(port):
+    host = slot_proxy_host()
     if ":" in host and not host.startswith("["):
         host = "[" + host + "]"
     return "http://%s:%d" % (host, int(port))
@@ -284,19 +310,34 @@ def node_group_name(key):
     return "wb-n-" + digest
 
 
-def compute_port_map(assignments, existing=None):
-    """Stable node -> port mapping: keep known ports, allocate lowest free ones."""
+def _unique_keys(values):
+    out = []
+    if isinstance(values, dict):
+        values = list(values.values())
+    if isinstance(values, str):
+        values = [values]
+    for value in values or []:
+        key = str(value or "").strip()
+        if key and key not in out:
+            out.append(key)
+    return out
+
+
+def compute_port_map(enabled_nodes, existing=None):
+    """Stable node-key -> port mapping for enabled listener nodes.
+
+    Known keys keep their previous port when still in the pool and not claimed
+    twice; remaining keys (sorted for determinism) get the lowest free ports.
+    Keys that are not in enabled_nodes never appear in the result, so a freed
+    port is never handed to a second node at the same time.
+    """
     existing = existing if isinstance(existing, dict) else {}
-    used = []
-    for uid in sorted(assignments or {}):
-        key = str((assignments or {}).get(uid) or "").strip()
-        if key and key not in used:
-            used.append(key)
+    keys = sorted(_unique_keys(enabled_nodes))
     base, count = port_base(), port_count()
     ports = list(range(base, base + count))
     port_set = set(ports)
     out, taken = {}, set()
-    for key in used:
+    for key in keys:
         try:
             port = int(existing.get(key))
         except (TypeError, ValueError):
@@ -304,7 +345,7 @@ def compute_port_map(assignments, existing=None):
         if port in port_set and port not in taken:
             out[key] = port
             taken.add(port)
-    for key in used:
+    for key in keys:
         if key in out:
             continue
         for port in ports:
@@ -535,14 +576,16 @@ def _clean_node_info(raw):
 
 def _clean_state(raw):
     raw = raw if isinstance(raw, dict) else {}
-    assignments = {}
+    # One-way migration from the old account->node model: keep the distinct node
+    # keys that used to be assigned so their listeners stay up, and never keep
+    # per-account assignments again.
+    enabled_nodes = _unique_keys(raw.get("enabled_nodes"))
     raw_assign = raw.get("assignments")
     if isinstance(raw_assign, dict):
-        for uid, key in raw_assign.items():
-            uid = str(uid or "").strip()
+        for key in raw_assign.values():
             key = str(key or "").strip()
-            if uid and key:
-                assignments[uid] = key
+            if key and key not in enabled_nodes:
+                enabled_nodes.append(key)
     base, count = port_base(), port_count()
     ports = set(range(base, base + count))
     port_map = {}
@@ -566,9 +609,10 @@ def _clean_state(raw):
                 node_info[key] = cleaned
     return {
         "enabled": raw.get("enabled") is True,
-        "assignments": assignments,
+        "enabled_nodes": enabled_nodes,
         "port_map": port_map,
         "node_info": node_info,
+        "assignments": {},
     }
 
 
@@ -578,33 +622,58 @@ def load_state(accounts_dir):
             raw = json.load(fh)
     except Exception:
         raw = {}
-    return _clean_state(raw)
+    state = _clean_state(raw)
+    if isinstance(raw, dict) and raw.get("assignments"):
+        # Persist the migration once so legacy assignments cannot resurrect.
+        try:
+            save_state(accounts_dir, state)
+        except OSError:
+            pass
+    return state
 
 
 def save_state(accounts_dir, state):
     with _LOCK:
         path = state_path(accounts_dir)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        _write_text_atomic(path, json.dumps(state, ensure_ascii=False, indent=2))
+        payload = dict(state or {})
+        payload["assignments"] = {}
+        _write_text_atomic(path, json.dumps(payload, ensure_ascii=False, indent=2))
+
+
+def slot_port_urls(accounts_dir):
+    """Return the current listener port mappings as proxy-slot URLs.
+
+    Each item is {"key", "name", "port", "url"} sorted by port. Used by the
+    /proxy/slots/import-mihomo route to register mihomo listeners as slots.
+    """
+    state = load_state(accounts_dir)
+    port_map = state.get("port_map") or {}
+    enabled = set(state.get("enabled_nodes") or [])
+    rows = []
+    for key, port in port_map.items():
+        if key in enabled:
+            rows.append({
+                "key": key,
+                "name": node_name_of(key),
+                "port": int(port),
+                "url": slot_proxy_url(port),
+            })
+    rows.sort(key=lambda item: (item["port"], item["key"]))
+    return rows
 
 
 def runtime_proxy_map(accounts_dir):
-    """Resolve (assignments, port_map, labels) for the account pool.
+    """Deprecated compatibility stub: account exits now bind proxy slots.
 
-    Empty when the account proxy switch is off: accounts then fall back to
-    their legacy proxy (or direct).
+    Kept returning empty maps so an un-merged pool's apply_mihomo_proxies()
+    never resurrects account->node bindings from stale on-disk state.
     """
-    state = load_state(accounts_dir)
-    if not state.get("enabled"):
-        return {}, {}, {}
-    labels = {}
-    for key in state.get("assignments", {}).values():
-        labels[key] = node_name_of(key)
-    return dict(state.get("assignments") or {}), dict(state.get("port_map") or {}), labels
+    return {}, {}, {}
 
 
 def reconcile_state(state, nodes, emit=None):
-    """Remap legacy keys by node name, drop assignments/info for vanished nodes."""
+    """Remap legacy node keys, drop enabled_nodes/info for vanished nodes."""
     index = {n["key"]: n for n in nodes}
     by_name = {}
     for node in nodes:
@@ -621,22 +690,27 @@ def reconcile_state(state, nodes, emit=None):
             return matches[0]
         return ""
 
-    new_assign = {}
-    for uid, key in (state.get("assignments") or {}).items():
-        new_key = remap_key(key)
-        if new_key:
-            if new_key != key:
-                changed = True
-            new_assign[uid] = new_key
-        else:
-            changed = True
-            if emit:
-                emit("node gone: assignment %s -> %s cleared" % (str(uid)[:8], key))
-    if new_assign != (state.get("assignments") or {}):
-        state["assignments"] = new_assign
+    if state.get("assignments"):
+        state["assignments"] = {}
         changed = True
 
-    new_ports = compute_port_map(state.get("assignments") or {},
+    new_enabled = []
+    for raw_key in state.get("enabled_nodes") or []:
+        key = remap_key(raw_key)
+        if not key:
+            changed = True
+            if emit:
+                emit("node gone: listener node %s cleared" % raw_key)
+            continue
+        if key != raw_key:
+            changed = True
+        if key not in new_enabled:
+            new_enabled.append(key)
+    if new_enabled != (state.get("enabled_nodes") or []):
+        state["enabled_nodes"] = new_enabled
+        changed = True
+
+    new_ports = compute_port_map(state.get("enabled_nodes") or [],
                                  state.get("port_map") or {})
     if new_ports != (state.get("port_map") or {}):
         state["port_map"] = new_ports
@@ -658,9 +732,16 @@ def reconcile_state(state, nodes, emit=None):
 
 
 # ---------------------------------------------------------------------------
-# 派生路由配置：基础配置 + 每节点分组 + 账号 listener
+# 派生路由配置：基础配置 + 监听节点分组 + 每启用节点一个 HTTP listener
 # ---------------------------------------------------------------------------
 def build_group_entries(nodes):
+    """One-node `select` groups (wb-n-<hash>) for the given node list.
+
+    Groups are named with the same wb-n- prefix as before. build_runtime_config
+    passes only enabled_nodes here so we do not emit a group for every
+    subscription node; non-listening nodes can still be delay-tested directly
+    through mihomo's provider/proxy delay endpoints (see Manager.test_nodes).
+    """
     entries = []
     for node in nodes:
         entry = {"name": node_group_name(node["key"]), "type": "select"}
@@ -675,18 +756,19 @@ def build_group_entries(nodes):
 
 def build_listener_entries(nodes, state):
     index = {n["key"]: n for n in nodes}
-    used = []
-    for uid in sorted(state.get("assignments") or {}):
-        key = str((state.get("assignments") or {}).get(uid) or "").strip()
-        if key and key in index and key not in used:
-            used.append(key)
     port_map = state.get("port_map") or {}
-    entries = []
-    for key in used:
+    ordered = []
+    for key in _unique_keys(state.get("enabled_nodes")):
+        if key not in index:
+            continue
         try:
             port = int(port_map.get(key))
         except (TypeError, ValueError):
             continue
+        ordered.append((port, key))
+    ordered.sort()
+    entries = []
+    for port, key in ordered:
         entries.append({
             "name": "wb-slot-%d" % port,
             "type": "http",
@@ -698,11 +780,13 @@ def build_listener_entries(nodes, state):
 
 
 def build_runtime_config(base_text, nodes, state):
-    """Merge our per-node groups and listeners into a copy of the base config."""
+    """Merge enabled-node groups and listeners into a copy of the base config."""
     base_text = str(base_text or "")
     if base_text and not base_text.endswith("\n"):
         base_text += "\n"
-    text = _append_section_list(base_text, "proxy-groups", build_group_entries(nodes))
+    enabled = set(state.get("enabled_nodes") or [])
+    group_nodes = [n for n in nodes if n["key"] in enabled]
+    text = _append_section_list(base_text, "proxy-groups", build_group_entries(group_nodes))
     text = _append_section_list(text, "listeners", build_listener_entries(nodes, state))
     return text
 
@@ -742,10 +826,10 @@ def probe_proxy_intel(proxy_url_value, timeout=12):
 
 
 # ---------------------------------------------------------------------------
-# 外部 mihomo 客户端与账号分配
+# 外部 mihomo 客户端与监听端口管理
 # ---------------------------------------------------------------------------
 class Manager(object):
-    """Talks to the standalone mihomo service and manages account proxies."""
+    """Talks to the standalone mihomo service and manages node listener ports."""
 
     def __init__(self, accounts_dir, log=None, on_change=None):
         self.accounts_dir = accounts_dir
@@ -852,13 +936,17 @@ class Manager(object):
         if old == desired:
             # File is current; make sure mihomo actually loaded it (it may have
             # been restarted with its base config in the meantime).
-            groups = [node_group_name(n["key"]) for n in nodes]
-            if not groups:
-                return True, ""
+            enabled = set(state.get("enabled_nodes") or [])
+            groups = [node_group_name(n["key"]) for n in nodes if n["key"] in enabled]
             try:
                 data = self.api("GET", "/proxies", timeout=10)
                 live = data.get("proxies") if isinstance(data, dict) else {}
-                if isinstance(live, dict) and groups[0] in live:
+                if not isinstance(live, dict):
+                    return False, "mihomo API 返回异常"
+                if groups:
+                    if groups[0] in live:
+                        return True, ""
+                elif not any(str(name).startswith("wb-n-") for name in live):
                     return True, ""
             except Exception as exc:
                 return False, "mihomo API 不可达: " + _short_error(exc, 140)
@@ -884,7 +972,7 @@ class Manager(object):
         return True, ""
 
     def _apply_disabled(self):
-        """When the account proxy switch is off, reload mihomo's base config."""
+        """When the listener switch is off, reload mihomo's base config."""
         try:
             data = self.api("GET", "/proxies", timeout=8)
         except Exception:
@@ -902,7 +990,7 @@ class Manager(object):
         return True, ""
 
     def _prepare(self, state, nodes):
-        """Reconcile assignments with live nodes, then apply runtime config."""
+        """Reconcile enabled_nodes with live nodes, then apply runtime config."""
         changed = reconcile_state(state, nodes, emit=self._emit)
         if state.get("enabled"):
             ok, err = self._apply_runtime(state, nodes)
@@ -962,61 +1050,63 @@ class Manager(object):
             thread.join(timeout=2)
 
     def save_settings(self, payload):
+        payload = payload if isinstance(payload, dict) else {}
         with self._op_lock:
             state = load_state(self.accounts_dir)
-            if "enabled" not in payload:
+            has_enabled = "enabled" in payload
+            has_nodes = "enabled_nodes" in payload
+            if not has_enabled and not has_nodes:
                 return True, ""
-            state["enabled"] = bool(payload.get("enabled"))
-            if not state.get("enabled"):
-                ok, err = self._apply_disabled()
-                if not ok:
-                    self._emit(err)
-                save_state(self.accounts_dir, state)
-                self._set_error("")
-                return True, ""
+            if has_nodes and not isinstance(payload.get("enabled_nodes"), list):
+                return False, "enabled_nodes 必须是节点 key 列表"
+            if has_enabled:
+                state["enabled"] = bool(payload.get("enabled"))
+            if has_nodes:
+                state["enabled_nodes"] = _unique_keys(payload.get("enabled_nodes"))
             try:
                 nodes, _ = self._live_nodes()
             except Exception as exc:
+                if state.get("enabled") and has_nodes:
+                    return False, "mihomo 服务不可达: " + _short_error(exc, 160)
+                if not state.get("enabled"):
+                    ok, err = self._apply_disabled()
+                    if not ok:
+                        self._emit(err)
+                    save_state(self.accounts_dir, state)
+                    self._set_error("")
+                    return True, ""
                 return False, "mihomo 服务不可达: " + _short_error(exc, 160)
-            _, ok, err = self._prepare(state, nodes)
-            if not ok:
-                return False, err
-            save_state(self.accounts_dir, state)
-            self._set_error("")
-            return True, ""
 
-    def assign(self, mapping):
-        with self._op_lock:
-            if not isinstance(mapping, dict):
-                return False, "assignments 必须是对象"
-            try:
-                nodes, _ = self._live_nodes()
-            except Exception as exc:
-                return False, "mihomo 服务不可达: " + _short_error(exc, 160)
-            state = load_state(self.accounts_dir)
-            reconcile_state(state, nodes, emit=self._emit)
             index = {n["key"]: n for n in nodes}
-            for uid, key in mapping.items():
-                uid = str(uid or "").strip()
-                if not uid:
-                    continue
-                key = str(key or "").strip()
-                if key and key not in index:
-                    return False, "节点不存在: %s" % key
-                if key:
-                    state["assignments"][uid] = key
-                else:
-                    state["assignments"].pop(uid, None)
-            state["port_map"] = compute_port_map(
-                state.get("assignments") or {}, state.get("port_map") or {})
-            distinct = set((state.get("assignments") or {}).values())
-            if len(state["port_map"]) < len(distinct):
-                return False, "分配的节点数超过出口端口上限（%d）" % port_count()
+            if has_nodes:
+                by_name = {}
+                for node in nodes:
+                    by_name.setdefault(node["name"], []).append(node["key"])
+                resolved = []
+                for key in state["enabled_nodes"]:
+                    if key in index:
+                        real = key
+                    else:
+                        matches = by_name.get(node_name_of(key)) or []
+                        real = matches[0] if len(matches) == 1 else ""
+                    if not real:
+                        return False, "节点不存在: %s" % key
+                    if real not in resolved:
+                        resolved.append(real)
+                state["enabled_nodes"] = resolved
+
+            reconcile_state(state, nodes, emit=self._emit)
+            state["port_map"] = compute_port_map(state["enabled_nodes"], state["port_map"])
+            if len(state["port_map"]) < len(state["enabled_nodes"]):
+                return False, "监听节点数超过出口端口上限（%d）" % port_count()
+
             if state.get("enabled"):
                 ok, err = self._apply_runtime(state, nodes)
             else:
-                ok, err = True, ""
+                ok, err = self._apply_disabled()
             if not ok:
+                self._emit(err)
+                self._set_error(err)
                 return False, err
             save_state(self.accounts_dir, state)
             self._set_error("")
@@ -1065,11 +1155,24 @@ class Manager(object):
             if not targets:
                 return True, "", []
 
+            enabled = set(state.get("enabled_nodes") or [])
+            query = "timeout=%d&url=%s" % (
+                int(timeout_ms), urllib.parse.quote(TEST_URL, safe=""))
+
             def one(node):
-                cname = node_group_name(node["key"])
-                path = "/proxies/%s/delay?timeout=%d&url=%s" % (
-                    urllib.parse.quote(cname, safe=""), int(timeout_ms),
-                    urllib.parse.quote(TEST_URL, safe=""))
+                # Listening nodes have a one-node select group in wb-runtime.yaml;
+                # other nodes are probed directly via mihomo's native endpoints so
+                # testing never requires opening a listener for them.
+                if node["key"] in enabled and state.get("enabled"):
+                    path = "/proxies/%s/delay?%s" % (
+                        urllib.parse.quote(node_group_name(node["key"]), safe=""), query)
+                elif node.get("provider"):
+                    path = "/providers/proxies/%s/%s/delay?%s" % (
+                        urllib.parse.quote(node["provider"], safe=""),
+                        urllib.parse.quote(node["name"], safe=""), query)
+                else:
+                    path = "/proxies/%s/delay?%s" % (
+                        urllib.parse.quote(node["name"], safe=""), query)
                 try:
                     data = self.api("GET", path, timeout=(timeout_ms / 1000.0) + 6)
                     delay = int(data.get("delay") or 0)
@@ -1082,7 +1185,7 @@ class Manager(object):
             workers = min(8, max(1, len(targets)))
             with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
                 outs = list(pool.map(one, targets))
-            port_by_key = state.get("port_map") or {}
+            port_by_key = state.get("port_map") or {} if state.get("enabled") else {}
             results = []
             for key, delay, err_text in outs:
                 info = dict((state.get("node_info") or {}).get(key) or {})
@@ -1126,6 +1229,8 @@ class Manager(object):
         return out
 
     def view(self, pool=None):
+        # `pool` is accepted for call compatibility with mihomo_status_view()
+        # but never read: account exits are bound to proxy slots, not nodes.
         state = load_state(self.accounts_dir)
         nodes, providers = [], []
         api_ok, version, error = False, "", ""
@@ -1138,28 +1243,19 @@ class Manager(object):
         except Exception as exc:
             api_ok = False
             error = "mihomo 服务不可达: " + _short_error(exc, 160)
+        port_map = state.get("port_map") or {}
+        enabled_set = set(state.get("enabled_nodes") or [])
         node_rows = self._node_list(nodes, state)
-        assigned_counts = {}
-        for key in (state.get("assignments") or {}).values():
-            assigned_counts[key] = assigned_counts.get(key, 0) + 1
         for node in node_rows:
-            node["assigned"] = assigned_counts.get(node["key"], 0)
-        accounts = []
-        if pool is not None:
-            for account in list(getattr(pool, "accounts", []) or []):
-                accounts.append({
-                    "uid": account.uid,
-                    "nickname": account.nickname or account.uid[:8],
-                    "realm": getattr(account, "realm", "intl"),
-                    "enabled": bool(getattr(account, "enabled", True)),
-                    "node": (state.get("assignments") or {}).get(account.uid) or "",
-                    "proxy": getattr(account, "proxy", "") or "",
-                })
-        view = {
+            node["listen"] = node["key"] in enabled_set
+            node["port"] = int(port_map[node["key"]]) if node["listen"] and node["key"] in port_map else 0
+        return {
             "enabled": bool(state.get("enabled")),
             "running": api_ok,
+            "ok": api_ok,
             "api_ok": api_ok,
             "version": version,
+            "api_url": api_url(),
             "service": {
                 "url": api_url(),
                 "shared_dir": shared_dir(self.accounts_dir),
@@ -1169,21 +1265,16 @@ class Manager(object):
             },
             "providers": providers,
             "nodes": node_rows,
-            "assignments": dict(state.get("assignments") or {}),
-            "accounts": accounts,
+            "ports": slot_port_urls(self.accounts_dir),
+            "enabled_nodes": list(state.get("enabled_nodes") or []),
             "port_base": port_base(),
             "port_count": port_count(),
             "api_port": api_port(),
-            "api_url": api_url(),
             "log_path": log_path(self.accounts_dir),
             "config_path": runtime_config_path(self.accounts_dir),
             "base_config_path": base_config_path(self.accounts_dir),
+            "error": error or self._last_error or "",
         }
-        if error:
-            view["error"] = error
-        elif self._last_error:
-            view["error"] = self._last_error
-        return view
 
     # ---- background sync ----
     def _sync_loop(self):

@@ -355,6 +355,7 @@ button.mini{padding:3px 9px;font-size:11px}
 .id-btn.active{background:var(--accent);color:#fff;font-weight:600;box-shadow:var(--shadow-sm)}
 .slot-select{background:var(--panel2);border:1px solid var(--line);border-radius:8px;
   padding:5px 8px;color:var(--fg);font:inherit;font-size:12px;max-width:140px}
+.table-wrap table.data-cards select.slot-select{max-width:none;width:100%;min-height:32px}
 /* 表格行内的小号选择器（账号权重）：与 slot-select 同一家族，尺寸收到能放进
    单元格。原生 select 的直角白框在暖色表里显得突兀，这里补齐主题样式。 */
 .mini-select{background:var(--panel2);border:1px solid var(--line);border-radius:7px;
@@ -2463,7 +2464,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     '网关日志已清空': 'Gateway logs cleared',
     '网关每隔这段时间去 OpenRouter 取一次价：每个模型每份不同的价格存成一条': 'The gateway fetches prices from OpenRouter every so often: each distinct price set of a model is stored as one',
     '网关设置': 'Gateway settings',
-    '面板密码与界面语言、API Key 与出口绑定、Mihomo 与限额、价格估算、出站身份与本地网络工具。': 'Panel password and UI language, API Keys and exit binding, proxy slots and quotas, price estimation, outbound identity and local web tools.',
+    '面板密码与界面语言、API Key 与出口绑定、代理槽与限额、Mihomo、价格估算、出站身份与本地网络工具。': 'Panel password and UI language, API Keys and exit binding, proxy slots and quotas, price estimation, outbound identity and local web tools.',
     '估算价格': 'Estimated cost',
     '估算价格（国内版）': 'Estimated cost (China)',
     '估算价格（国际版）': 'Estimated cost (Global)',
@@ -2845,14 +2846,14 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     '国际': 'Global',
     '国内': 'China',
     "Mihomo 代理": "Mihomo proxy",
-    "独立 mihomo 服务与账号代理管理：实时导入 mihomo 订阅节点、测速，并把每个账号分配到任意节点。": "Standalone mihomo service and account proxy management: import nodes from mihomo live, test latency, and assign any account to any node.",
+    "独立 mihomo 服务管理：实时导入节点、测速，为选中节点开启固定监听端口并同步为标准代理槽。": "Standalone mihomo service management: import nodes live, test latency, open fixed listener ports for selected nodes and sync them as standard proxy slots.",
     "运行状态": "Status",
-    "mihomo 作为独立 Docker 服务运行，订阅在其配置中维护；网关通过 REST API 实时读取节点并生成账号出口。": "mihomo runs as a standalone Docker service and keeps subscriptions in its own config; the gateway reads nodes live through its REST API and builds account exits.",
-    "启用账号代理": "Enable account proxy",
+    "mihomo 作为独立 Docker 服务运行，订阅在其配置中维护；网关通过 REST API 实时读取节点并为其开启监听端口供代理槽绑定。": "mihomo runs as a standalone Docker service and keeps subscriptions in its own config; the gateway reads nodes live via its REST API and opens listener ports for proxy slots.",
+    "启用账号代理": "Enable listener ports",
     "重载配置": "Reload config",
     "刷新": "Refresh",
     "节点": "Node",
-    "节点通过 mihomo REST API 实时读取；延迟通过 mihomo 实测上游，出口信息在节点被账号使用后测试得到。": "Nodes are read live from the mihomo REST API; latency is measured through mihomo against the upstream, and exit info is probed once an account uses the node.",
+    "节点通过 mihomo REST API 实时读取；延迟通过 mihomo 实测上游，开启监听的节点还会经监听端口探测出口 IP 与归属地。": "Nodes are read live from mihomo REST API; latency is measured through mihomo, and listening nodes also probe exit IP and region via their listener port.",
     "搜索节点...": "Search nodes...",
     "全部来源": "All sources",
     "来源": "Source",
@@ -2881,8 +2882,8 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     "服务地址：": "Service URL: ",
     " · 基础配置：": " · base config: ",
     "mihomo 服务不可达；请检查独立 mihomo 容器是否运行，或 WB_MIHOMO_API_URL 是否配置正确。": "mihomo service is unreachable; check that the standalone mihomo container is running and WB_MIHOMO_API_URL is configured correctly.",
-    "已启用账号代理": "Account proxy enabled",
-    "已关闭账号代理": "Account proxy disabled",
+    "已启用账号代理": "Listener ports enabled",
+    "已关闭账号代理": "Listener ports disabled",
     "操作失败: ": "Action failed: ",
     "配置已重载": "Config reloaded",
     "重载失败: ": "Reload failed: ",
@@ -2917,7 +2918,94 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     "已全部切回直连": "All accounts switched to direct",
     "读取日志失败: ": "Failed to read logs: ",
     "（暂无日志）": "(no logs)",
-    "面板密码与界面语言、API Key 与出口绑定、Mihomo 与限额、价格估算、出站身份与本地网络工具。": "Panel password and UI language, API Keys and exit binding, Mihomo and quotas, price estimation, outbound identity and local web tools.",
+
+    "代理槽": "Proxy slots",
+    "账号代理槽": "Account proxy slots",
+    "代理槽管理": "Proxy slots",
+    "每个账号绑定一个出口代理槽。可手动添加，也可在 Mihomo 页为节点开启监听端口后同步导入；禁用或删除槽位后账号回退直连或自定义代理。": "Each account binds one exit proxy slot. Add slots manually, or enable listener ports for nodes on the Mihomo page and sync them here. Disabling or deleting a slot falls back to direct or custom proxy.",
+    "还没有代理槽。点击「从 mihomo 同步监听端口」或「+ 添加槽位」新增。": "No proxy slots yet. Click Sync from mihomo or + Add slot to add one.",
+    "名称（备注）": "Name (note)",
+    "代理地址（URL）": "Proxy URL",
+    "状态（IP / 地区 / ISP / 类型）": "Status (IP / region / ISP / type)",
+    "绑定账号": "Bound accounts",
+    "代理槽 URL 支持 http://、https://、socks5://、socks5h://（可带 user:pass@ 认证）。绑定账号数为已启用账号的绑定数。改完名称、地址或开关后点「保存代理槽」生效。": "Slot URLs support http://, https://, socks5:// and socks5h:// (optional user:pass@ auth). Bound accounts counts enabled accounts only. Click Save proxy slots after editing names, URLs or switches.",
+    "从 mihomo 同步监听端口": "Sync from mihomo",
+    "批量探测": "Probe all",
+    "+ 新增代理槽": "+ Add proxy slot",
+    "新增代理槽": "Add proxy slot",
+    "保存代理槽": "Save proxy slots",
+    "保存槽位": "Save slots",
+    "+ 添加槽位": "+ Add slot",
+    "从 mihomo 导入": "Import from mihomo",
+    "导入 mihomo 监听端口": "Import mihomo listener ports",
+    "正在同步...": "Syncing...",
+    "正在导入...": "Importing...",
+    "探测中...": "Probing...",
+    "批量探测中...": "Probing all...",
+    "未知槽": "Unknown slot",
+    "直连（默认）": "Direct (default)",
+    "自定义": "Custom",
+    "自定义：": "Custom: ",
+    "旧代理：": "Old proxy: ",
+    "直连（清除自定义代理）": "Direct (clears custom proxy)",
+    "（已失效或停用）": " (missing or disabled)",
+    "（停用）": " (disabled)",
+    "出口已更新": "Exit updated",
+    "出口更新失败: ": "Failed to update exit: ",
+    "已保存 ": "Saved ",
+    " 个代理槽": " proxy slots",
+    "已同步 ": "Synced ",
+    " 个监听端口到代理槽": " listener ports to proxy slots",
+    "没有可同步的监听端口：请先在 Mihomo 页勾选节点并保存监听。": "No listener ports to sync: enable listeners for nodes on the Mihomo page and save first.",
+    "同步代理槽失败: ": "Failed to sync proxy slots: ",
+    "批量探测完成：": "Batch probe finished: ",
+    " 个成功 / 共 ": " succeeded / ",
+    " 个": " items",
+    "槽位还没有填写代理地址": "The slot URL is still empty",
+    "该槽位被 ": "This slot is used by ",
+    " 个账号绑定，删除后它们将回退直连（若有自定义代理则用自定义代理）。继续？": " accounts; after deletion they fall back to direct (or their custom proxy). Continue?",
+    "已加入本地列表，请点「保存代理槽」落盘": "Added to the list; click Save proxy slots to persist",
+    "一键分配代理": "Assign proxy exits",
+    "把尚未绑定出口的已启用账号依次分配到已启用的代理槽；已有绑定的账号不受影响": "Assign enabled accounts with no exit to enabled proxy slots in order; accounts that are already bound are left alone",
+    "没有启用的代理槽，请先添加并保存，或在 Mihomo 页同步监听端口": "No proxy slot is enabled; add and save one, or sync listener ports on the Mihomo page",
+    "所有已启用账号都已绑定代理槽": "All enabled accounts are already bound to a proxy slot",
+    "已为 ": "Assigned ",
+    " 个未绑定账号分配代理槽": " unbound accounts to proxy slots",
+    "节点监听端口（生成代理槽）": "Node listener ports (proxy slot source)",
+    "勾选要为哪些节点开启独立监听端口（每个端口固定指向一个节点分组），保存后 mihomo 在 0.0.0.0 监听对应端口；再点「同步监听端口到代理槽」即可在账号表绑定。": "Tick which nodes should listen on dedicated ports (one port per node group). After saving, mihomo listens on 0.0.0.0. Click Sync listener ports to proxy slots, then bind accounts on the Accounts table.",
+    "启用监听端口（代理槽来源）": "Enable listener ports (for proxy slots)",
+    "开启后为下方勾选节点生成独立监听端口，账号再通过代理槽绑定使用。": "When on, selected nodes below get dedicated listener ports; bind accounts to them via proxy slots.",
+    "监听开关与节点监听端口配置": "listener switch and node port settings",
+    "mihomo 作为独立 Docker 服务运行，订阅在其配置中维护；网关通过 REST API 实时读取节点并为其开启监听端口供代理槽绑定。": "mihomo runs as a standalone Docker service and keeps subscriptions in its own config; the gateway reads nodes live via its REST API and opens listener ports for proxy slots.",
+    "独立 mihomo 服务管理：实时导入节点、测速，为选中节点开启固定监听端口并同步为标准代理槽。": "Standalone mihomo service management: import nodes live, test latency, open fixed listener ports for selected nodes and sync them as standard proxy slots.",
+    "节点通过 mihomo REST API 实时读取；延迟通过 mihomo 实测上游，开启监听的节点还会经监听端口探测出口 IP 与归属地。": "Nodes are read live from mihomo REST API; latency is measured through mihomo, and listening nodes also probe exit IP and region via their listener port.",
+    "全选当前搜索结果": "Select all filtered results",
+    "清空选择": "Clear selection",
+    "保存并应用监听": "Save & apply listeners",
+    "同步监听端口到代理槽": "Sync listener ports to proxy slots",
+    "开启监听": "Listen",
+    "监听端口": "Port",
+    "监听地址": "Listener URL",
+    "监听端口已保存并重载": "Listener ports saved and reloaded",
+    "已关闭监听端口": "Listener ports disabled",
+    "已开启 ": "Enabled ",
+    " 个监听端口，可点击「同步监听端口到代理槽」登记": " listener ports; click Sync listener ports to proxy slots to register them",
+    "勾选数 ": "Selected ",
+    " 监听中": " listening",
+    " 个开启监听": " listening",
+    "当前筛选结果已全选监听": "All filtered nodes selected for listening",
+    "已清空节点勾选（保存后生效）": "Selection cleared (takes effect after saving)",
+    "当前没有搜索结果": "No nodes in current search results",
+    "开启监听开关与勾选节点并保存后，这里会显示固定监听端口与代理 URL。": "Turn on listener ports, tick nodes and save; assigned ports and proxy URLs will appear here.",
+    "监听端口列显示已分配的固定端口；代理 URL 可直接复制填入代理槽，或一键同步全部。": "Port column shows the assigned fixed port; copy the proxy URL into a slot or sync all with one click.",
+    "出口信息在节点开启监听并测速后探测得到。": "Exit info is probed once the node is listening and tested.",
+    "账号通过代理槽绑定 mihomo 监听端口，不再直接绑定节点；端口改动保存后同步到代理槽即可。": "Accounts bind to mihomo listener ports through proxy slots rather than directly to nodes; sync after changing listener ports.",
+    "登录出口代理槽": "Login exit proxy slot",
+    "自动分配空闲代理槽": "Auto-assign an unbound proxy slot",
+    "直连（不使用代理）": "Direct (no proxy)",
+    "登录成功后自动绑定到该代理槽；重新生成链接会按新选择发起。": "The new account binds to this slot on sign-in; regenerating the link uses the new choice.",
+    " 绑定代理槽 ": " bound to proxy slot ",
+    "面板密码与界面语言、API Key 与出口绑定、代理槽与限额、Mihomo、价格估算、出站身份与本地网络工具。": "Panel password and UI language, API Keys and exit binding, proxy slots and quotas, Mihomo, price estimation, outbound identity and local web tools.",
   };
   var HANT_PHRASES = {
     "API 等价花费": "API 等價花費",
@@ -3335,7 +3423,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     "网关每隔这段时间去 OpenRouter 取一次价：每个模型每份不同的价格存成一条": "閘道每隔這段時間去 OpenRouter 取一次價：每個模型每份不同的價格存成一條",
     "管理账号池与代理出口，查看当日调用量、估算花费、成功率、最近请求与网关模型清单。": "管理帳號池與代理出口，查看當日呼叫量、估算花費、成功率、最近請求與閘道模型清單。",
     "网关设置": "閘道設定",
-    "面板密码与界面语言、API Key 与出口绑定、Mihomo 与限额、价格估算、出站身份与本地网络工具。": "面板密碼與介面語言、API Key 與出口繫結、Mihomo 與限額、價格估算、出站身份與本地網路工具。",
+    "面板密码与界面语言、API Key 与出口绑定、代理槽与限额、Mihomo、价格估算、出站身份与本地网络工具。": "面板密碼與介面語言、API Key 與出口繫結、代理槽與限額、Mihomo、價格估算、出站身份與本地網路工具。",
     "网关调用量": "閘道呼叫量",
     "网关运行日志": "閘道執行日誌",
     "网关默认上游已切换并永久保存为:": "閘道預設上游已切換並永久儲存為:",
@@ -3510,7 +3598,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     "独立 mihomo 服务与账号代理管理：实时导入 mihomo 订阅节点、测速，并把每个账号分配到任意节点。": "獨立 mihomo 服務與帳號代理管理：即時匯入 mihomo 訂閱節點、測速，並把每個帳號分配到任意節點。",
     "运行状态": "執行狀態",
     "mihomo 作为独立 Docker 服务运行，订阅在其配置中维护；网关通过 REST API 实时读取节点并生成账号出口。": "mihomo 作為獨立 Docker 服務執行，訂閱在其設定中維護；閘道透過 REST API 即時讀取節點並產生帳號出口。",
-    "启用账号代理": "啟用帳號代理",
+    "启用账号代理": "啟用監聽埠",
     "重载配置": "重載設定",
     "刷新": "重新整理",
     "节点": "節點",
@@ -3543,8 +3631,8 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     "服务地址：": "服務位址：",
     " · 基础配置：": " · 基礎設定：",
     "mihomo 服务不可达；请检查独立 mihomo 容器是否运行，或 WB_MIHOMO_API_URL 是否配置正确。": "mihomo 服務不可達；請檢查獨立 mihomo 容器是否執行，或 WB_MIHOMO_API_URL 是否設定正確。",
-    "已启用账号代理": "已啟用帳號代理",
-    "已关闭账号代理": "已關閉帳號代理",
+    "已启用账号代理": "已啟用監聽埠",
+    "已关闭账号代理": "已關閉監聽埠",
     "操作失败: ": "操作失敗: ",
     "配置已重载": "設定已重載",
     "重载失败: ": "重載失敗: ",
@@ -3579,7 +3667,104 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     "已全部切回直连": "已全部切回直連",
     "读取日志失败: ": "讀取日誌失敗: ",
     "（暂无日志）": "（暫無日誌）",
-    "面板密码与界面语言、API Key 与出口绑定、Mihomo 与限额、价格估算、出站身份与本地网络工具。": "面板密碼與介面語言、API Key 與出口繫結、Mihomo 與限額、價格估算、出站身份與本地網路工具。",
+    "启用监听端口": "啟用監聽埠",
+    "监听已启用": "監聽已啟用",
+    "监听已关闭": "監聽已關閉",
+    "已监听 ": "已監聽 ",
+    "已选 ": "已選 ",
+    " 个节点": " 個節點",
+    "代理地址": "代理位址",
+    "出口": "出口",
+    "住宅": "住宅",
+    "机房": "機房",
+    "暂无监听端口": "暫無監聽埠",
+    "代理槽": "代理槽",
+    "账号代理槽": "帳號代理槽",
+    "代理槽管理": "代理槽管理",
+    "每个账号绑定一个出口代理槽。可手动添加，也可在 Mihomo 页为节点开启监听端口后同步导入；禁用或删除槽位后账号回退直连或自定义代理。": "每個帳號繫結一個出口代理槽。可手動新增，也可在 Mihomo 頁為節點開啟監聽埠後同步匯入；停用或刪除槽位後帳號回退直連或自訂代理。",
+    "还没有代理槽。点击「从 mihomo 同步监听端口」或「+ 添加槽位」新增。": "還沒有代理槽。點選「從 mihomo 同步監聽埠」或「+ 新增槽位」新增。",
+    "名称（备注）": "名稱（備註）",
+    "代理地址（URL）": "代理位址（URL）",
+    "状态（IP / 地区 / ISP / 类型）": "狀態（IP / 地區 / ISP / 類型）",
+    "绑定账号": "繫結帳號",
+    "代理槽 URL 支持 http://、https://、socks5://、socks5h://（可带 user:pass@ 认证）。绑定账号数为已启用账号的绑定数。改完名称、地址或开关后点「保存代理槽」生效。": "代理槽 URL 支援 http://、https://、socks5://、socks5h://（可帶 user:pass@ 驗證）。繫結帳號數為已啟用帳號的繫結數。改完名稱、位址或開關後點「儲存代理槽」生效。",
+    "从 mihomo 同步监听端口": "從 mihomo 同步監聽埠",
+    "批量探测": "批次探測",
+    "+ 新增代理槽": "+ 新增代理槽",
+    "新增代理槽": "新增代理槽",
+    "保存代理槽": "儲存代理槽",
+    "保存槽位": "儲存槽位",
+    "+ 添加槽位": "+ 新增槽位",
+    "从 mihomo 导入": "從 mihomo 匯入",
+    "导入 mihomo 监听端口": "匯入 mihomo 監聽埠",
+    "正在同步...": "正在同步...",
+    "正在导入...": "正在匯入...",
+    "探测中...": "探測中...",
+    "批量探测中...": "批次探測中...",
+    "未知槽": "未知槽",
+    "直连（默认）": "直連（預設）",
+    "自定义": "自訂",
+    "自定义：": "自訂：",
+    "旧代理：": "舊代理：",
+    "直连（清除自定义代理）": "直連（清除自訂代理）",
+    "（已失效或停用）": "（已失效或停用）",
+    "（停用）": "（停用）",
+    "出口已更新": "出口已更新",
+    "出口更新失败: ": "出口更新失敗：",
+    "已保存 ": "已儲存 ",
+    " 个代理槽": " 個代理槽",
+    "已同步 ": "已同步 ",
+    " 个监听端口到代理槽": " 個監聽埠到代理槽",
+    "没有可同步的监听端口：请先在 Mihomo 页勾选节点并保存监听。": "沒有可同步的監聽埠：請先在 Mihomo 頁勾選節點並儲存監聽。",
+    "同步代理槽失败: ": "同步代理槽失敗：",
+    "批量探测完成：": "批次探測完成：",
+    " 个成功 / 共 ": " 個成功 / 共 ",
+    " 个": " 個",
+    "槽位还没有填写代理地址": "槽位還沒有填寫代理位址",
+    "该槽位被 ": "該槽位被 ",
+    " 个账号绑定，删除后它们将回退直连（若有自定义代理则用自定义代理）。继续？": " 個帳號繫結，刪除後它們將回退直連（若有自訂代理則用自訂代理）。繼續？",
+    "已加入本地列表，请点「保存代理槽」落盘": "已加入本機列表，請點「儲存代理槽」儲存",
+    "一键分配代理": "一鍵分配代理",
+    "把尚未绑定出口的已启用账号依次分配到已启用的代理槽；已有绑定的账号不受影响": "把尚未繫結出口的已啟用帳號依次分配到已啟用的代理槽；已有繫結的帳號不受影響",
+    "没有启用的代理槽，请先添加并保存，或在 Mihomo 页同步监听端口": "沒有啟用的代理槽，請先新增並儲存，或在 Mihomo 頁同步監聽埠",
+    "所有已启用账号都已绑定代理槽": "所有已啟用帳號都已繫結代理槽",
+    "已为 ": "已為 ",
+    " 个未绑定账号分配代理槽": " 個未繫結帳號分配代理槽",
+    "节点监听端口（生成代理槽）": "節點監聽埠（產生代理槽）",
+    "勾选要为哪些节点开启独立监听端口（每个端口固定指向一个节点分组），保存后 mihomo 在 0.0.0.0 监听对应端口；再点「同步监听端口到代理槽」即可在账号表绑定。": "勾選要為哪些節點開啟獨立監聽埠（每個埠固定指向一個節點分組），儲存後 mihomo 在 0.0.0.0 監聽對應埠；再點「同步監聽埠到代理槽」即可在帳號表繫結。",
+    "启用监听端口（代理槽来源）": "啟用監聽埠（代理槽來源）",
+    "开启后为下方勾选节点生成独立监听端口，账号再通过代理槽绑定使用。": "開啟後為下方勾選節點產生獨立監聽埠，帳號再透過代理槽繫結使用。",
+    "监听开关与节点监听端口配置": "監聽開關與節點監聽埠設定",
+    "mihomo 作为独立 Docker 服务运行，订阅在其配置中维护；网关通过 REST API 实时读取节点并为其开启监听端口供代理槽绑定。": "mihomo 作為獨立 Docker 服務執行，訂閱在其設定中維護；閘道透過 REST API 即時讀取節點並為其開啟監聽埠供代理槽繫結。",
+    "独立 mihomo 服务管理：实时导入节点、测速，为选中节点开启固定监听端口并同步为标准代理槽。": "獨立 mihomo 服務管理：即時匯入節點、測速，為選中節點開啟固定監聽埠並同步為標準代理槽。",
+    "节点通过 mihomo REST API 实时读取；延迟通过 mihomo 实测上游，开启监听的节点还会经监听端口探测出口 IP 与归属地。": "節點透過 mihomo REST API 即時讀取；延遲透過 mihomo 實測上游，開啟監聽的節點還會經監聽埠探測出口 IP 與歸屬地。",
+    "全选当前搜索结果": "全選目前搜尋結果",
+    "清空选择": "清空選擇",
+    "保存并应用监听": "儲存並套用監聽",
+    "同步监听端口到代理槽": "同步監聽埠到代理槽",
+    "开启监听": "開啟監聽",
+    "监听端口": "監聽埠",
+    "监听地址": "監聽位址",
+    "监听端口已保存并重载": "監聽埠已儲存並重載",
+    "已关闭监听端口": "已關閉監聽埠",
+    "已开启 ": "已開啟 ",
+    " 个监听端口，可点击「同步监听端口到代理槽」登记": " 個監聽埠，可點選「同步監聽埠到代理槽」登記",
+    "勾选数 ": "勾選數 ",
+    " 监听中": " 監聽中",
+    " 个开启监听": " 個開啟監聽",
+    "当前筛选结果已全选监听": "目前篩選結果已全選監聽",
+    "已清空节点勾选（保存后生效）": "已清空節點勾選（儲存後生效）",
+    "当前没有搜索结果": "目前沒有搜尋結果",
+    "开启监听开关与勾选节点并保存后，这里会显示固定监听端口与代理 URL。": "開啟監聽開關與勾選節點並儲存後，這裡會顯示固定監聽埠與代理 URL。",
+    "监听端口列显示已分配的固定端口；代理 URL 可直接复制填入代理槽，或一键同步全部。": "監聽埠欄顯示已分配的固定埠；代理 URL 可直接複製填入代理槽，或一鍵同步全部。",
+    "出口信息在节点开启监听并测速后探测得到。": "出口資訊在節點開啟監聽並測速後探測得到。",
+    "账号通过代理槽绑定 mihomo 监听端口，不再直接绑定节点；端口改动保存后同步到代理槽即可。": "帳號透過代理槽繫結 mihomo 監聽埠，不再直接繫結節點；埠改動儲存後同步到代理槽即可。",
+    "登录出口代理槽": "登入出口代理槽",
+    "自动分配空闲代理槽": "自動分配空閒代理槽",
+    "直连（不使用代理）": "直連（不使用代理）",
+    "登录成功后自动绑定到该代理槽；重新生成链接会按新选择发起。": "登入成功後自動繫結到該代理槽；重新產生連結會按新選擇發起。",
+    " 绑定代理槽 ": " 繫結代理槽 ",
+    "面板密码与界面语言、API Key 与出口绑定、代理槽与限额、Mihomo、价格估算、出站身份与本地网络工具。": "面板密碼與介面語言、API Key 與出口繫結、代理槽與限額、Mihomo、價格估算、出站身份與本地網路工具。",
   };
   var HANT_TERMS = {"下拉菜单":"下拉選單","任务":"任務","会话":"會話","余额":"餘額","保存":"儲存","信息":"資訊","内存":"記憶體","凭证":"憑證","删除":"刪除","刷新":"重新整理","加载":"載入","启用":"啟用","响应":"回應","在线":"線上","复制":"複製","失败":"失敗","导入":"匯入","导出":"匯出","当前":"目前","按钮":"按鈕","搜索":"搜尋","支持":"支援","数据":"資料","文件":"檔案","日志":"日誌","权限":"權限","添加":"新增","用户":"使用者","登录":"登入","禁用":"停用","积分":"積分","端口":"埠","筛选":"篩選","粘贴":"貼上","统计":"統計","缓存":"快取","编辑":"編輯","网关":"閘道","网络":"網路","视频":"影片","计划":"計畫","设置":"設定","请求":"請求","账号":"帳號","账户":"帳戶","质量":"品質","软件":"軟體","输入框":"輸入框","运行":"執行","链接":"連結","错误":"錯誤","队列":"佇列","页面":"頁面","默认":"預設"};
   Object.keys(HANT_TERMS).forEach(function(k){ HANT_PHRASES[k] = HANT_TERMS[k]; });
@@ -3829,6 +4014,9 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
   var RULES = [
     [/（国际版共 (\d+) 个，启用 (\d+) 个）/, function(m, n, e){ return '(Global: ' + n + ' total, ' + e + ' enabled)'; }],
     [/（国内版共 (\d+) 个，启用 (\d+) 个）/, function(m, n, e){ return '(China: ' + n + ' total, ' + e + ' enabled)'; }],
+    [/（(\d+) 个槽）/, function(m, n){ return '(' + n + ' slots)'; }],
+    [/（(\d+\/(\d+)) 个开启监听）/, function(m, a){ return '(' + a + ' listening)'; }],
+    [/（(\d+) 监听中）/, function(m, n){ return '(' + n + ' listening)'; }],
     [/有 (\d+) 把 Key 没有绑定出口/, function(m, n){ return n + ' keys have no exit bound'; }],
     [/共 (\d+) 条记录/, function(m, n){ return n + ' records'; }],
     [/第 (\d+) \/ (\d+) 页 · 共 ([\d,]+) 条记录/, function(m, a, b, c){ return 'Page ' + a + ' / ' + b + ' · ' + c + ' records'; }],
@@ -4437,6 +4625,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     <button class="sec" onclick="testAccounts(this)" title="逐个真发一条最小请求，并同时检查本机到上游的网络：能分清「账号坏了」和「本机断网了」，测试通过还会清掉该账号的熔断/降权计数">一键测试</button>
     </div>
     <div class="tb-group">
+    <button class="sec" onclick="autoAssignSlots(this)" title="把尚未绑定出口的已启用账号依次分配到已启用的代理槽；已有绑定的账号不受影响">一键分配代理</button>
     <button class="sec" id="btnProductAll" onclick="cycleAllProducts(this)" title="把全部账号（含另一个版本）的出站身份切到下一个：WB → VSC → CLI">一键切换所有出站身份：<span id="productAllLabel">WB</span></button>
     <button class="sec" onclick="setAll(true, this)" title="只开启所有账号的 LLM 流，不改动签到福利开关">LLM 流全开</button>
     <button class="sec" onclick="setAll(false, this)" title="只关闭所有账号的 LLM 流，不改动签到福利开关">LLM 流全关</button>
@@ -4882,19 +5071,19 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
   <div id="pageMihomo" class="main-page">
     <div style="margin-bottom:16px">
       <h2 style="margin:0;font-size:17px;color:var(--fg);font-family:var(--serif);font-weight:600;letter-spacing:.02em">Mihomo 代理</h2>
-      <div style="font-size:12px;color:var(--dim);margin-top:4px">独立 mihomo 服务与账号代理管理：实时导入 mihomo 订阅节点、测速，并把每个账号分配到任意节点。</div>
+      <div style="font-size:12px;color:var(--dim);margin-top:4px">独立 mihomo 服务管理：实时导入节点、测速，为选中节点开启固定监听端口并同步为标准代理槽。</div>
     </div>
 
     <section>
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
         <div>
           <h2 style="margin:0">运行状态 <em id="mihomoState"></em></h2>
-          <div style="font-size:12px;color:var(--dim);margin-top:4px">mihomo 作为独立 Docker 服务运行，订阅在其配置中维护；网关通过 REST API 实时读取节点并生成账号出口。</div>
+          <div style="font-size:12px;color:var(--dim);margin-top:4px">mihomo 作为独立 Docker 服务运行，订阅在其配置中维护；网关通过 REST API 实时读取节点并为其开启监听端口供代理槽绑定。</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-          <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+          <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px" title="开启后为下方勾选节点生成独立监听端口，账号再通过代理槽绑定使用。">
             <input id="mihomoEnabled" type="checkbox" style="width:16px;height:16px" onchange="saveMihomoEnabled(this.checked, this)">
-            启用账号代理
+            启用监听端口
           </label>
           <button class="sec" onclick="reloadMihomo(this)">重载配置</button>
           <button class="sec" onclick="loadMihomo(true)">刷新</button>
@@ -4907,7 +5096,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
         <div>
           <h2 style="margin:0">节点 <em id="mihomoNodeState"></em></h2>
-          <div style="font-size:12px;color:var(--dim);margin-top:4px">节点通过 mihomo REST API 实时读取；延迟通过 mihomo 实测上游，出口信息在节点被账号使用后测试得到。</div>
+          <div style="font-size:12px;color:var(--dim);margin-top:4px">节点通过 mihomo REST API 实时读取；延迟通过 mihomo 实测上游，开启监听的节点还会经监听端口探测出口 IP 与归属地。</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           <input id="mihomoNodeSearch" class="slot-input" style="width:180px" placeholder="搜索节点..." oninput="renderMihomoNodes()">
@@ -4918,17 +5107,20 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
       <div id="mihomoNodeList"></div>
     </section>
 
-    <section>
+    <section id="mihomoPortsSection">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
         <div>
-          <h2 style="margin:0">账号分配 <em id="mihomoAssignState"></em></h2>
-          <div style="font-size:12px;color:var(--dim);margin-top:4px">每个账号可任意分配到 mihomo 实时导入的节点；选择「直连」即不使用代理。停用账号保留分配但不参与派单。</div>
+          <h2 style="margin:0">节点监听端口（生成代理槽） <em id="mihomoPortsState"></em></h2>
+          <div style="font-size:12px;color:var(--dim);margin-top:4px">勾选要为哪些节点开启独立监听端口（每个端口固定指向一个节点分组），保存后 mihomo 在 0.0.0.0 监听对应端口；再点「同步监听端口到代理槽」即可在账号表绑定。</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="sec" onclick="clearAllMihomoAssignments(this)">全部直连</button>
+          <button class="sec" onclick="mihomoSelectFilteredListeners(true, this)">全选当前搜索结果</button>
+          <button class="sec" onclick="mihomoSelectFilteredListeners(false, this)">清空选择</button>
+          <button class="sec" onclick="saveMihomoListeners(this)">保存并应用监听</button>
+          <button class="primary" id="btnSyncMihomoSlots" onclick="syncMihomoPortsToSlots(this)">同步监听端口到代理槽</button>
         </div>
       </div>
-      <div id="mihomoAssignList"></div>
+      <div id="mihomoPortsList"></div>
     </section>
 
     <section>
@@ -4946,7 +5138,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
   <div id="pageSettings" class="main-page">
     <div style="margin-bottom:16px">
       <h2 style="margin:0;font-size:17px;color:var(--fg);font-family:var(--serif);font-weight:600;letter-spacing:.02em">网关设置</h2>
-      <div style="font-size:12px;color:var(--dim);margin-top:4px">面板密码与界面语言、API Key 与出口绑定、Mihomo 与限额、价格估算、出站身份与本地网络工具。</div>
+      <div style="font-size:12px;color:var(--dim);margin-top:4px">面板密码与界面语言、API Key 与出口绑定、代理槽与限额、Mihomo、价格估算、出站身份与本地网络工具。</div>
     </div>
 
     <!-- 左侧导航由 initPageNav() 扫描本页的 section 自动生成，
@@ -5041,6 +5233,25 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
       <!-- 已删除的 Key 只留名字和日期：密钥已抹掉，所以这里没有「复制」。
            历史用量按 id 记账，删掉这一行会让那些请求变成「未知 key」。 -->
       <div id="deletedKeySection"></div>
+    </section>
+
+    <section id="proxySlotsSection">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+        <div>
+          <h2 style="margin:0">账号代理槽 <em id="slotState"></em></h2>
+          <div style="font-size:12px;color:var(--dim);margin-top:4px">
+            每个账号绑定一个出口代理槽。可手动添加，也可在 Mihomo 页为节点开启监听端口后同步导入；禁用或删除槽位后账号回退直连或自定义代理。
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="sec" onclick="importMihomoSlotsToEditor(this)" title="导入 mihomo 监听端口">从 mihomo 同步监听端口</button>
+          <button class="sec" onclick="probeAllProxySlots(this)">批量探测</button>
+          <button class="sec" onclick="addProxySlotRow()">+ 新增代理槽</button>
+          <button class="primary" onclick="saveProxySlots(this)">保存代理槽</button>
+        </div>
+      </div>
+      <div id="slotList"></div>
+      <div id="slotDiscover"></div>
     </section>
 
     <section>
@@ -6156,6 +6367,14 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
             <span><b>国际版</b> (www.workbuddy.ai)</span>
           </label>
         </div>
+        <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)">
+          <label for="loginProxySlot" style="display:block;font-size:12px;color:var(--dim);margin-bottom:5px;font-weight:600">登录出口代理槽</label>
+          <select id="loginProxySlot" class="slot-select" style="width:100%;max-width:none;min-height:36px" onchange="onLoginProxySlotChange()">
+            <option value="">直连（不使用代理）</option>
+            <option value="auto">自动分配空闲代理槽</option>
+          </select>
+          <div class="hint" style="margin-top:4px">登录成功后自动绑定到该代理槽；重新生成链接会按新选择发起。</div>
+        </div>
       </div>
       <div class="step" id="step1"><div class="n">1</div><div class="t" id="step1Text">正在申请授权登录链接…</div></div>
       <div class="step" id="step2"><div class="n">2</div><div class="t">在浏览器里打开下方链接并完成登录授权</div></div>
@@ -6434,6 +6653,7 @@ function openLoginModal(targetRealm){
   const rIntl = document.getElementById("radioIntl");
   if(rCn) rCn.checked = isCn;
   if(rIntl) rIntl.checked = !isCn;
+  populateLoginSlotOptions();
   triggerLoginForSelectedRealm();
 }
 
@@ -6445,7 +6665,43 @@ function restartLogin(){
   triggerLoginForSelectedRealm();
 }
 
+let LOGIN_SLOT_CHOICES_LOADED = false;
+async function populateLoginSlotOptions(preferredValue){
+  const sel = document.getElementById('loginProxySlot');
+  if(!sel) return;
+  const wanted = preferredValue !== undefined ? preferredValue : (sel.value || '');
+  try{
+    const r = await getJSON('/proxy/slots');
+    const list = (r && r.slots) || [];
+    PROXY_SLOTS = list;
+    const opts = [
+      '<option value="">直连（不使用代理）</option>',
+      '<option value="auto">自动分配空闲代理槽</option>',
+    ];
+    list.filter(s => s && s.enabled !== false).forEach(s => {
+      const hint = [s.country, s.ip].filter(Boolean).join(' ');
+      opts.push('<option value="' + esc(s.id) + '">' + esc(s.label || s.name || s.id) + (hint ? ' · ' + esc(hint) : '') + '</option>');
+    });
+    sel.innerHTML = opts.join('');
+    if(wanted === '' || wanted === 'auto' || list.some(s => s && s.id === wanted && s.enabled !== false)){
+      sel.value = wanted;
+    } else {
+      sel.value = '';
+    }
+    LOGIN_SLOT_CHOICES_LOADED = true;
+  }catch(e){}
+}
+
+function onLoginProxySlotChange(){
+  // 已生成的授权链接是在旧出口下拉时发起的；切换出口后自动重新生成链接，
+  // 保证用户复制到的 OAuth 链接对应所选代理槽。
+  if(loginTimer && document.getElementById('loginLink')){
+    triggerLoginForSelectedRealm();
+  }
+}
+
 async function triggerLoginForSelectedRealm(){
+  if(!LOGIN_SLOT_CHOICES_LOADED) await populateLoginSlotOptions();
   const checkedRadio = document.querySelector('input[name="loginRealm"]:checked');
   const realm = checkedRadio ? checkedRadio.value : (window.VIEW_REALM || "intl");
   const isCn = (realm === "cn");
@@ -6465,11 +6721,13 @@ async function triggerLoginForSelectedRealm(){
   if(s2) s2.className = "step";
   if(s3) s3.className = "step";
 
+  const slotSel = document.getElementById("loginProxySlot");
+  const loginProxySlot = slotSel ? String(slotSel.value || "") : "";
   const s1Text = document.getElementById("step1Text");
   if(s1Text) s1Text.textContent = isCn ? "正在向 copilot.tencent.com (国内版) 申请授权..." : "正在向 www.workbuddy.ai (国际版) 申请授权...";
 
   try{
-    const r = await postJSON("/accounts/login/start", {platform: "CLI", realm: realm});
+    const r = await postJSON("/accounts/login/start", {platform: "CLI", realm: realm, proxySlot: loginProxySlot});
     loginState = r.state;
     if(s1) s1.className = "step done";
     if(s2) s2.className = "step active";
@@ -6506,10 +6764,11 @@ async function pollLogin(){
     if(statusBox) statusBox.textContent = r.message || r.status;
     if(r.status === "ok"){
       if(s3) s3.className = "step done";
-      if(statusBox) statusBox.textContent = "登录成功：" + (r.account && r.account.nickname) + " 已加入账号池";
+      const boundSlot = (r.account && r.account.proxySlot) || r.proxySlot || "";
+      if(statusBox) statusBox.textContent = "登录成功：" + ((r.account && r.account.nickname) || "") + " 已加入账号池" + (boundSlot ? "（绑定代理槽 " + boundSlot + "）" : "");
       if(loginTimer){ clearInterval(loginTimer); loginTimer = null; }
       loginState = null;
-      await loadAccounts();
+      await Promise.all([loadAccounts(), loadProxySlots()]);
       setTimeout(closeLogin, 1200);
     }else if(r.status === "error" || r.status === "expired" || r.status === "unknown"){
       if(loginTimer){ clearInterval(loginTimer); loginTimer = null; }
@@ -7688,6 +7947,8 @@ const SORT_COL_KINDS = {
   accounts:         ['text', 'text', 'text', null, 'num', 'num', 'num', 'num', null],
   // 名称 / 代理地址是 <input>（textContent 恒为空串，按它排等于没排）、启用是复选框、
   // 操作是按钮列——登记成 null，别让表头挂上一个点了没反应的箭头。
+  slotList:         [null, null, 'text', null, 'num', null],
+  mihomoPortsList:  [null, 'text', 'num', null, 'num', null],
   disabledList:     ['text', 'text', 'text', 'text', 'text', 'text'],
 };
 /* 表体开头有几行是汇总行、不是数据行：矩阵面板的「全部模型合计」钉在表体第一行，
@@ -8966,7 +9227,7 @@ function accountRow(a){
     + err + '</td>'
     + '<td style="text-align:center" data-label="状态">' + state + '</td>'
     + '<td style="text-align:center" data-label="今日活动">' + activityStatusChip(a) + '</td>'
-    + '<td style="text-align:center" data-label="节点">' + accountNodeHtml(a) + '</td>'
+    + '<td style="text-align:center" data-label="出口">' + slotSelectHtml(a) + '</td>'
     + '<td style="text-align:center;white-space:nowrap" data-label="权重">'
     +   '<select class="mini-select" title="' + esc(WEIGHT_TIP) + '" onchange="setAccountWeight(&quot;' + uidAttr + '&quot;, this.value, this)">' + weightOpts + '</select></td>'
     + '<td style="text-align:left;white-space:normal" data-label="积分">' + credText + '</td>'
@@ -9363,7 +9624,7 @@ function renderAccounts(){
     + '<th style="text-align:left">账号</th>'
     + '<th style="text-align:center;width:84px">状态</th>'
     + '<th style="text-align:center;width:118px">今日活动</th>'
-    + '<th style="text-align:center;width:150px">节点</th>'
+    + '<th style="text-align:center;width:150px">出口</th>'
     + '<th style="text-align:center;width:64px">权重</th>'
     + '<th style="text-align:left;width:120px">积分</th>'
     + '<th style="text-align:right;width:70px">请求</th>'
@@ -9387,6 +9648,7 @@ async function loadAccounts(){
     window.ACCOUNTS = acct.accounts || [];
     USAGE_BY_ACCOUNT = {};
     (byAcct.accounts || []).forEach(a => { USAGE_BY_ACCOUNT[a.account] = a; });
+    await loadProxySlots();
     renderAccounts();
     updateUI();
     // 昵称刚到位，补画一次积分扣减历史：它和本请求是并行的，先渲染的那次只有 uid。
@@ -14690,32 +14952,333 @@ async function saveApiKeys(btn){
   }
 }
 
-/* ---- 独立 mihomo 服务与账号代理管理 ----
-   接口（wb_proxy.py）：
-     GET  /mihomo/status       → 服务状态、实时导入的节点、账号与分配
+/* ---- 代理槽（标准账号出口绑定）与独立 mihomo 监听端口管理 ----
+   代理槽接口（wb_proxy.py，需面板会话，postJSON/getJSON 自动带鉴权头）：
+     GET  /proxy/slots              → {slots: [{id,name,label,url,enabled,ip,country,...,bound}]}
+     POST /proxy/slots/save         {slots: [...]} → {slots: [...]}
+     POST /proxy/slots/test         {id}           → {ok, exit_ip, country, ip_type, ..., slot}
+     POST /proxy/slots/import-mihomo {} 或 {ports} → {slots: [...], added: N}
+     POST /accounts/set             {uid, proxySlot}（单字段增量更新，不影响其他账号字段）
+   mihomo 服务接口：
+     GET  /mihomo/status       → 服务状态、实时导入节点、enabled_nodes、ports
      GET  /mihomo/logs         → 网关与 mihomo 交互日志
-     POST /mihomo/save         {enabled?}
-     POST /mihomo/assign       {uid, node} 或 {assignments: {uid: node}}
+     POST /mihomo/save         {enabled?, enabled_nodes?}
      POST /mihomo/test         {node?}
-     POST /mihomo/reload
-   订阅由独立 mihomo 自己的 config.yaml 维护；节点通过 REST API 实时导入。 */
+     POST /mihomo/reload       {} */
+
 /* 出口信息的展示口径，与服务端 wb_ipintel 保持一致：hosting 地址算机房，
    其余算住宅；国家名由查询服务直接给中文。 */
 const IP_TYPE_LABELS = {residential: '住宅', datacenter: '机房'};
 function ipTypeLabel(t){ return IP_TYPE_LABELS[t] || ''; }
 
+let PROXY_SLOTS = [];
+/* 编辑器里有未保存改动时为 true（issue #79）：轮询 / loadAccounts 不覆盖本地未保存行。 */
+let SLOTS_DIRTY = false;
 let MIHOMO = null;
 let MIHOMO_LOADING = false;
+/* 监听勾选工作副本（Set of node key）。null 表示尚未从服务端初始化。 */
+let MIHOMO_LISTEN_SEL = null;
+let MIHOMO_LISTEN_DIRTY = false;
 
-function accountNodeHtml(a){
-  const node = String((a && a.proxyNode) || '').trim();
-  if(!node) return '<span style="color:var(--dim-light)">直连</span>';
-  const short = node.length > 14 ? node.slice(0, 13) + '…' : node;
-  return '<span class="badge s" style="max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer" title="'
-    + esc('节点：' + node + '（在 Mihomo 页分配）')
-    + '" onclick="switchMainTab(&quot;mihomo&quot;)">' + esc(short) + '</span>';
+/* ---- 代理槽编辑器与账号绑定 ---- */
+function slotLabelOf(s){
+  if(!s) return '';
+  return s.label || s.name || s.id || '';
 }
 
+function slotSelectHtml(a){
+  const current = String((a && a.proxySlot) || '');
+  const legacy = (!current && a && a.proxy) ? String(a.proxy) : '';
+  const legacyLabel = legacy.length > 28 ? legacy.slice(0, 25) + '...' : legacy;
+  const opts = [];
+  if(legacy){
+    opts.push('<option value="__legacy__" selected>自定义：' + esc(legacyLabel) + '</option>');
+    opts.push('<option value="">直连（清除自定义代理）</option>');
+  } else {
+    opts.push('<option value=""' + (current ? '' : ' selected') + '>直连（默认）</option>');
+  }
+  const known = PROXY_SLOTS.some(s => s && s.id === current);
+  (PROXY_SLOTS || []).forEach(s => {
+    if(!s || !s.id) return;
+    // 下拉只列启用的槽 + 当前账号已绑定的槽（停用的标注出来方便解绑）。
+    if(s.enabled === false && s.id !== current) return;
+    const hint = [s.country, s.ip].filter(Boolean).join(' ');
+    const text = slotLabelOf(s) + (hint ? ' · ' + hint : '') + (s.enabled === false ? '（停用）' : '');
+    opts.push('<option value="' + esc(s.id) + '"' + (s.id === current ? ' selected' : '') + '>' + esc(text) + '</option>');
+  });
+  if(current && !known){
+    opts.push('<option value="' + esc(current) + '" selected>' + esc('未知槽 (' + current + ')') + '</option>');
+  }
+  const uidAttr = esc(String((a && a.uid) || '').replace(/[^\w.@-]/g, ''));
+  return '<select class="slot-select" style="max-width:150px" data-proxy-slot="1" onchange="setAccountSlot(&quot;' + uidAttr + '&quot;, this.value, this)">'
+    + opts.join('') + '</select>';
+}
+
+async function setAccountSlot(uid, slotId, el){
+  if(slotId === '__legacy__'){
+    if(el) el.value = '__legacy__';
+    return;
+  }
+  const body = {uid: uid, proxySlot: slotId || ''};
+  if(slotId === ''){
+    // 选「直连」时同时清掉旧的手动代理（与原版「直连（清除旧代理）」语义一致）：
+    // 后端 set_proxy_slot 回退 proxy_legacy，因此把 proxy 也置空才能真直连。
+    const acct = (window.ACCOUNTS || []).find(a => a && a.uid === uid);
+    if(acct && !acct.proxySlot && acct.proxy) body.proxy = '';
+  }
+  if(el) el.disabled = true;
+  try{
+    await postJSON('/accounts/set', body);
+    toast('出口已更新', 'ok');
+    await Promise.all([loadAccounts(), loadProxySlots()]);
+  }catch(e){
+    toast('出口更新失败: ' + e.message, 'bad');
+    await loadProxySlots();
+    renderAccounts();
+  }finally{
+    if(el) el.disabled = false;
+  }
+}
+
+async function loadProxySlots(force){
+  if(SLOTS_DIRTY && !force) return;
+  try{
+    const r = await getJSON('/proxy/slots');
+    PROXY_SLOTS = (r && r.slots) || [];
+    renderProxySlots();
+    if(!SLOTS_DIRTY || force){
+      // 同步账号表的出口下拉选项（如果当前不在编辑槽位）
+      if(document.getElementById('accounts')) renderAccounts();
+    }
+  }catch(e){
+    // 面板未登录或路由未就绪时静默跳过，操作按钮会显式报错。
+  }
+}
+
+function renderSlotState(){
+  const stateEl = document.getElementById('slotState');
+  if(!stateEl) return;
+  const parts = [];
+  if(PROXY_SLOTS.length) parts.push(PROXY_SLOTS.length + ' 个');
+  if(SLOTS_DIRTY) parts.push('未保存');
+  stateEl.textContent = parts.length ? ('（' + parts.join(' · ') + '）') : '';
+  stateEl.style.color = SLOTS_DIRTY ? 'var(--warn)' : '';
+}
+
+function markSlotsDirty(){
+  if(SLOTS_DIRTY) return;
+  SLOTS_DIRTY = true;
+  renderSlotState();
+}
+
+function autoSlotName(c){
+  const where = String((c && c.country) || '').trim();
+  if(!where) return '';
+  const kind = ipTypeLabel(c && c.ip_type);
+  return kind ? (where + ' ' + kind) : where;
+}
+
+function slotPayload(){
+  return PROXY_SLOTS.map(s => ({
+    id: s.id || '', name: s.name || '', url: (s.url || '').trim(),
+    enabled: s.enabled !== false,
+    ip: s.ip || '', country: s.country || '', country_code: s.country_code || '',
+    ip_type: s.ip_type || '', isp: s.isp || '', asn: s.asn || '',
+    probed_at: s.probed_at || 0,
+  }));
+}
+
+function slotExitHtml(s){
+  if(!s.ip) return '<span style="color:var(--dim-light)">未探测</span>';
+  const kind = ipTypeLabel(s.ip_type);
+  const badge = kind
+    ? '<span class="badge ' + (kind === '住宅' ? 's' : '') + '" style="font-size:11px">' + kind + '</span>'
+    : '';
+  const where = [s.country ? esc(s.country) : '', badge].filter(Boolean).join(' ');
+  const tip = [s.isp, s.asn].filter(Boolean).join(' · ');
+  return '<div class="mono" style="font-size:12px">' + esc(s.ip) + '</div>'
+    + '<div style="font-size:12px;color:var(--dim);margin-top:2px"'
+    + (tip ? ' title="' + esc(tip) + '"' : '') + '>'
+    + (where || '<span style="color:var(--dim-light)">国家未知</span>') + '</div>';
+}
+
+function renderProxySlots(){
+  const box = document.getElementById('slotList');
+  if(!box) return;
+  renderSlotState();
+  if(!PROXY_SLOTS.length){
+    box.innerHTML = '<div class="hint" style="color:var(--dim)">还没有代理槽。点击「从 mihomo 同步监听端口」或「+ 添加槽位」新增。</div>';
+    return;
+  }
+  box.innerHTML = '<div class="table-wrap"><table class="data-cards"><thead><tr>'
+    + '<th style="width:150px">名称（备注）</th>'
+    + '<th>代理地址（URL）</th>'
+    + '<th style="width:160px">状态（IP / 地区 / ISP / 类型）</th>'
+    + '<th style="width:80px;text-align:center">启用</th>'
+    + '<th style="width:90px;text-align:center">绑定账号</th>'
+    + '<th style="width:170px;text-align:center">操作</th>'
+    + '</tr></thead><tbody>'
+    + PROXY_SLOTS.map((s, i) =>
+        '<tr>'
+        + '<td data-label="名称（备注）"><input value="' + esc(s.name || '') + '" placeholder="' + esc(s.label || s.id || '') + '" oninput="PROXY_SLOTS[' + i + '].name=this.value; markSlotsDirty()" class="slot-input"></td>'
+        + '<td data-label="代理地址（URL）"><input value="' + esc(s.url || '') + '" placeholder="http://mihomo:17901" oninput="PROXY_SLOTS[' + i + '].url=this.value; markSlotsDirty()" class="slot-input mono"></td>'
+        + '<td data-label="状态（IP / 地区 / ISP / 类型）">' + slotExitHtml(s) + '</td>'
+        + '<td style="text-align:center" data-label="启用"><input type="checkbox" ' + (s.enabled === false ? '' : 'checked')
+        +   ' onchange="PROXY_SLOTS[' + i + '].enabled=this.checked; markSlotsDirty()"></td>'
+        + '<td style="text-align:center" data-label="绑定账号">' + (s.bound || 0) + '</td>'
+        + '<td style="text-align:center;white-space:nowrap" data-label="操作">'
+        +   '<button class="sec mini" onclick="testProxySlot(' + i + ', this)">测试</button> '
+        +   '<button class="danger mini" onclick="removeProxySlot(' + i + ')">删除</button>'
+        + '</td></tr>'
+      ).join('')
+    + '</tbody></table></div>'
+    + '<div class="legend"><span>代理槽 URL 支持 http://、https://、socks5://、socks5h://（可带 user:pass@ 认证）。绑定账号数为已启用账号的绑定数。改完名称、地址或开关后点「保存代理槽」生效。</span></div>';
+  applyTableSort('slotList');
+}
+
+function addProxySlotRow(){
+  SLOTS_DIRTY = true;
+  PROXY_SLOTS.push({id: '', name: '', url: '', enabled: true, bound: 0});
+  renderProxySlots();
+}
+
+function removeProxySlot(index){
+  const s = PROXY_SLOTS[index];
+  if(!s) return;
+  if((s.bound || 0) > 0 && !confirm('该槽位被 ' + s.bound + ' 个账号绑定，删除后它们将回退直连（若有自定义代理则用自定义代理）。继续？')) return;
+  SLOTS_DIRTY = true;
+  PROXY_SLOTS.splice(index, 1);
+  renderProxySlots();
+}
+
+async function saveProxySlots(btn){
+  if(btn) btn.disabled = true;
+  try{
+    const r = await postJSON('/proxy/slots/save', {slots: slotPayload()});
+    PROXY_SLOTS = (r && r.slots) || [];
+    SLOTS_DIRTY = false;
+    renderProxySlots();
+    await loadAccounts();
+    toast('已保存 ' + PROXY_SLOTS.length + ' 个代理槽', 'ok');
+  }catch(e){
+    toast('保存失败: ' + e.message, 'bad');
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
+
+async function testProxySlot(index, btn){
+  const s = PROXY_SLOTS[index];
+  if(!s || !(s.url || '').trim()){ toast('槽位还没有填写代理地址', 'warn'); return; }
+  if(btn){ btn.disabled = true; btn.textContent = '探测中...'; }
+  try{
+    let id = s.id;
+    if(!id){
+      const saved = await postJSON('/proxy/slots/save', {slots: slotPayload()});
+      PROXY_SLOTS = (saved && saved.slots) || [];
+      SLOTS_DIRTY = false;
+      renderProxySlots();
+      id = (PROXY_SLOTS[index] || {}).id;
+    }
+    const r = await postJSON('/proxy/slots/test', {id: id});
+    if(r.ok){
+      const row = PROXY_SLOTS[index];
+      if(row){
+        const updated = r.slot || {};
+        ['ip', 'country', 'country_code', 'ip_type', 'isp', 'asn', 'probed_at'].forEach(k => {
+          if(updated[k] !== undefined) row[k] = updated[k];
+          else if(r[k] !== undefined) row[k] = r[k];
+        });
+        if(!row.ip && r.exit_ip) row.ip = r.exit_ip;
+        if(!row.name && updated.name) row.name = updated.name;
+        row.label = row.name || autoSlotName(row) || row.id;
+        renderProxySlots();
+      }
+      const where = [r.country || (r.slot && r.slot.country), ipTypeLabel(r.ip_type || (r.slot && r.slot.ip_type))].filter(Boolean).join(' ');
+      const ip = r.exit_ip || (r.slot && r.slot.ip) || '';
+      toast('出口 ' + ip + (where ? ' · ' + where : ''), 'ok');
+    }else{
+      toast('测试失败: ' + (r.error || 'unknown'), 'bad');
+    }
+  }catch(e){
+    toast('测试失败: ' + e.message, 'bad');
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = '测试'; }
+  }
+}
+
+async function probeAllProxySlots(btn){
+  const targets = PROXY_SLOTS.map((s, i) => ({s: s, i: i})).filter(x => x.s && (x.s.url || '').trim());
+  if(!targets.length){ toast('槽位还没有填写代理地址', 'warn'); return; }
+  if(SLOTS_DIRTY){
+    // 先把本地编辑落盘拿到稳定 id，再逐个探测
+    await saveProxySlots(null);
+  }
+  if(btn){ btn.disabled = true; btn.textContent = '批量探测中...'; }
+  let okCount = 0, done = 0;
+  try{
+    for(const item of targets){
+      const idx = PROXY_SLOTS.indexOf(item.s);
+      if(idx >= 0) await testProxySlot(idx, null);
+      done++;
+    }
+    await loadProxySlots(true);
+    await loadAccounts();
+    PROXY_SLOTS.forEach(s => { if(s.ip) okCount++; });
+    toast('批量探测完成：' + okCount + ' 个成功 / 共 ' + done + ' 个', okCount ? 'ok' : 'warn');
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = '批量探测'; }
+  }
+}
+
+async function importMihomoSlotsToEditor(btn){
+  // 在设置页点同步：调后端 import-mihomo 直接落盘生成标准槽，然后刷新编辑器与账号表。
+  if(btn){ btn.disabled = true; btn.textContent = '正在同步...'; }
+  try{
+    const r = await postJSON('/proxy/slots/import-mihomo', {});
+    PROXY_SLOTS = (r && r.slots) || [];
+    SLOTS_DIRTY = false;
+    renderProxySlots();
+    await loadAccounts();
+    const added = Number((r && r.added) || 0);
+    if(added === 0 && !PROXY_SLOTS.length){
+      toast('没有可同步的监听端口：请先在 Mihomo 页勾选节点并保存监听。', 'warn');
+    }else{
+      toast('已同步 ' + (added || PROXY_SLOTS.length) + ' 个监听端口到代理槽', 'ok');
+    }
+  }catch(e){
+    toast('同步代理槽失败: ' + e.message, 'bad');
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = '从 mihomo 同步监听端口'; }
+  }
+}
+
+async function autoAssignSlots(btn){
+  // 未绑定出口的已启用账号依次轮流绑定到已启用的代理槽；已有绑定不动。
+  if(!PROXY_SLOTS.length) await loadProxySlots(true);
+  const unbound = (window.ACCOUNTS || []).filter(a => a && a.enabled !== false && !a.proxySlot);
+  if(!unbound.length){ toast('所有已启用账号都已绑定代理槽', 'ok'); return; }
+  const slots = PROXY_SLOTS.filter(s => s && s.enabled !== false && s.id);
+  if(!slots.length){ toast('没有启用的代理槽，请先添加并保存，或在 Mihomo 页同步监听端口', 'warn'); return; }
+  if(btn) btn.disabled = true;
+  let i = 0, okCount = 0;
+  try{
+    for(const a of unbound){
+      const slot = slots[i % slots.length];
+      i++;
+      try{
+        await postJSON('/accounts/set', {uid: a.uid, proxySlot: slot.id});
+        okCount++;
+      }catch(e){}
+    }
+    await Promise.all([loadAccounts(), loadProxySlots(true)]);
+    toast('已为 ' + okCount + ' 个未绑定账号分配代理槽', okCount ? 'ok' : 'warn');
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
+
+/* ---- 独立 mihomo 服务与节点监听端口 ---- */
 function mihomoStatusBadge(m){
   if(!m) return '<span class="badge">未知</span>';
   if(m.api_ok && m.enabled) return '<span class="badge ok">运行中</span>';
@@ -14724,12 +15287,28 @@ function mihomoStatusBadge(m){
   return '<span class="badge bad">服务不可达</span>';
 }
 
+function mihomoListenSelection(){
+  if(MIHOMO_LISTEN_SEL === null){
+    MIHOMO_LISTEN_SEL = {};
+    ((MIHOMO && MIHOMO.enabled_nodes) || []).forEach(k => { MIHOMO_LISTEN_SEL[k] = true; });
+    MIHOMO_LISTEN_DIRTY = false;
+  }
+  return MIHOMO_LISTEN_SEL;
+}
+
+function syncMihomoListenSelection(){
+  MIHOMO_LISTEN_SEL = {};
+  ((MIHOMO && MIHOMO.enabled_nodes) || []).forEach(k => { MIHOMO_LISTEN_SEL[k] = true; });
+  MIHOMO_LISTEN_DIRTY = false;
+}
+
 async function loadMihomo(force){
   if(MIHOMO_LOADING) return;
   MIHOMO_LOADING = true;
   try{
     const r = await getJSON('/mihomo/status');
     MIHOMO = r || {};
+    syncMihomoListenSelection();
     renderMihomo();
   }catch(e){
     const box = document.getElementById('mihomoStatus');
@@ -14742,7 +15321,7 @@ async function loadMihomo(force){
 function renderMihomo(){
   renderMihomoStatus();
   renderMihomoNodes();
-  renderMihomoAssignments();
+  renderMihomoPorts();
 }
 
 function renderMihomoStatus(){
@@ -14754,12 +15333,13 @@ function renderMihomoStatus(){
   const svc = m.service || {};
   const base = Number(m.port_base || 17901);
   const count = Number(m.port_count || 60);
+  const ports = m.ports || [];
   const rows = [];
   rows.push('<div style="display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;font-size:13px">'
     + '<span>' + mihomoStatusBadge(m) + '</span>'
     + '<span style="color:var(--dim)">版本 <b class="mono" style="color:var(--fg)">' + esc(m.version || '-') + '</b></span>'
     + '<span style="color:var(--dim)">节点 <b style="color:var(--fg)">' + ((m.nodes || []).length) + '</b></span>'
-    + '<span style="color:var(--dim)">已分配账号 <b style="color:var(--fg)">' + Object.keys(m.assignments || {}).length + '</b></span>'
+    + '<span style="color:var(--dim)">监听端口 <b style="color:var(--fg)">' + ports.length + '</b></span>'
     + '<span style="color:var(--dim)">端口池 <b class="mono" style="color:var(--fg)">' + esc(base + '-' + (base + count - 1)) + '</b></span>'
     + '</div>');
   rows.push('<div class="hint mono" style="margin-top:8px;color:var(--dim);font-size:12px">服务地址：' + esc(svc.url || m.api_url || '-')
@@ -14772,18 +15352,20 @@ function renderMihomoStatus(){
   box.innerHTML = rows.join('');
 }
 
-function applyMihomoReply(r){
+function applyMihomoReply(r, keepSelection){
   MIHOMO = r || {};
+  if(!keepSelection) syncMihomoListenSelection();
   renderMihomo();
 }
 
 async function saveMihomoEnabled(checked, el){
   if(el) el.disabled = true;
+  const sel = mihomoListenSelection();
+  const keys = Object.keys(sel).filter(k => sel[k]);
   try{
-    const r = await postJSON('/mihomo/save', {enabled: !!checked});
+    const r = await postJSON('/mihomo/save', {enabled: !!checked, enabled_nodes: keys});
     applyMihomoReply(r);
-    await loadAccounts();
-    toast(checked ? '已启用账号代理' : '已关闭账号代理', 'ok');
+    toast(checked ? '监听已启用' : '监听已关闭', 'ok');
   }catch(e){
     if(el) el.checked = !checked;
     toast('操作失败: ' + e.message, 'bad');
@@ -14797,7 +15379,6 @@ async function reloadMihomo(btn){
   try{
     const r = await postJSON('/mihomo/reload', {});
     applyMihomoReply(r);
-    await loadAccounts();
     toast('配置已重载', 'ok');
   }catch(e){
     toast('重载失败: ' + e.message, 'bad');
@@ -14827,6 +15408,22 @@ function mihomoExitHtml(n){
     + (where || '<span style="color:var(--dim-light)">国家未知</span>') + '</div>';
 }
 
+function mihomoFilteredNodes(){
+  const m = MIHOMO || {};
+  const nodes = m.nodes || [];
+  const sourceOf = n => String((n && n.source) || (n && n.provider) || '配置内联');
+  const sel = document.getElementById('mihomoNodeSub');
+  const srcFilter = sel ? sel.value : '';
+  const searchEl = document.getElementById('mihomoNodeSearch');
+  const q = String((searchEl && searchEl.value) || '').trim().toLowerCase();
+  return nodes.filter(n => {
+    if(srcFilter && sourceOf(n) !== srcFilter) return false;
+    if(q && String(n.name || '').toLowerCase().indexOf(q) < 0
+       && sourceOf(n).toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  });
+}
+
 function renderMihomoNodes(){
   const box = document.getElementById('mihomoNodeList');
   if(!box) return;
@@ -14842,15 +15439,7 @@ function renderMihomoNodes(){
       + sources.map(src => '<option value="' + esc(src) + '">' + esc(src) + '</option>').join('');
     if(cur && sources.indexOf(cur) >= 0) sel.value = cur;
   }
-  const searchEl = document.getElementById('mihomoNodeSearch');
-  const q = String((searchEl && searchEl.value) || '').trim().toLowerCase();
-  const srcFilter = sel ? sel.value : '';
-  const filtered = nodes.filter(n => {
-    if(srcFilter && sourceOf(n) !== srcFilter) return false;
-    if(q && String(n.name || '').toLowerCase().indexOf(q) < 0
-       && sourceOf(n).toLowerCase().indexOf(q) < 0) return false;
-    return true;
-  });
+  const filtered = mihomoFilteredNodes();
   const st = document.getElementById('mihomoNodeState');
   if(st){
     st.textContent = nodes.length
@@ -14865,24 +15454,156 @@ function renderMihomoNodes(){
     box.innerHTML = '<div class="hint" style="color:var(--dim)">没有匹配的节点。</div>';
     return;
   }
+  const portsByKey = {};
+  (m.ports || []).forEach(p => { portsByKey[p.key] = p; });
   box.innerHTML = '<div class="table-wrap"><table class="data-cards"><thead><tr>'
     + '<th>节点</th><th style="width:120px">来源</th><th style="width:90px">类型</th>'
     + '<th style="width:90px;text-align:center">延迟</th><th style="width:150px">出口</th>'
-    + '<th style="width:80px;text-align:center">账号</th><th style="width:90px;text-align:center">操作</th>'
+    + '<th style="width:110px;text-align:center">监听端口</th><th style="width:90px;text-align:center">操作</th>'
     + '</tr></thead><tbody>'
-    + filtered.map(n => '<tr>'
-        + '<td data-label="节点"><span class="mono" style="font-size:12px" title="' + esc(n.key) + '">' + esc(n.name) + '</span></td>'
-        + '<td data-label="来源">' + esc(sourceOf(n)) + '</td>'
-        + '<td data-label="类型"><span class="badge mini">' + esc(n.type || '-') + '</span></td>'
-        + '<td style="text-align:center" data-label="延迟">' + mihomoDelayHtml(n) + '</td>'
-        + '<td data-label="出口">' + mihomoExitHtml(n) + '</td>'
-        + '<td style="text-align:center" data-label="账号">' + (n.assigned || 0) + '</td>'
-        + '<td style="text-align:center" data-label=""><button class="sec mini" data-key="' + esc(n.key)
-        +   '" onclick="testMihomoNode(this.dataset.key, this)">测试</button></td>'
-        + '</tr>').join('')
+    + filtered.map(n => {
+        const p = portsByKey[n.key];
+        return '<tr>'
+          + '<td data-label="节点"><span class="mono" style="font-size:12px" title="' + esc(n.key) + '">' + esc(n.name) + '</span></td>'
+          + '<td data-label="来源">' + esc(sourceOf(n)) + '</td>'
+          + '<td data-label="类型"><span class="badge mini">' + esc(n.type || '-') + '</span></td>'
+          + '<td style="text-align:center" data-label="延迟">' + mihomoDelayHtml(n) + '</td>'
+          + '<td data-label="出口">' + mihomoExitHtml(n) + '</td>'
+          + '<td style="text-align:center" data-label="监听端口">'
+          +   (p ? '<span class="badge ok mono">' + esc(p.port) + '</span>' : '<span style="color:var(--dim-light)">—</span>')
+          + '</td>'
+          + '<td style="text-align:center" data-label="操作"><button class="sec mini" data-key="' + esc(n.key)
+          +   '" onclick="testMihomoNode(this.dataset.key, this)">测试</button></td>'
+          + '</tr>';
+      }).join('')
     + '</tbody></table></div>'
-    + '<div class="legend"><span>「账号」列统计已绑定该节点的账号数。节点列表从独立 mihomo 实时导入；测试延迟通过 mihomo 实测，节点被账号使用时还会探测出口 IP 与归属地。</span></div>';
+    + '<div class="legend"><span>出口信息在节点开启监听并测速后探测得到。开启监听请到下方「节点监听端口（生成代理槽）」勾选并保存。</span></div>';
   applyTableSort('mihomoNodeList');
+  renderMihomoPorts();
+}
+
+function renderMihomoPorts(){
+  const box = document.getElementById('mihomoPortsList');
+  if(!box) return;
+  const m = MIHOMO || {};
+  const nodes = m.nodes || [];
+  const sel = mihomoListenSelection();
+  const selectedCount = Object.keys(sel).filter(k => sel[k]).length;
+  const ports = m.ports || [];
+  const st = document.getElementById('mihomoPortsState');
+  if(st){
+    st.textContent = (selectedCount || ports.length)
+      ? '（已选 ' + selectedCount + ' · ' + ports.length + ' 监听中' + (MIHOMO_LISTEN_DIRTY ? ' · 未保存' : '') + '）'
+      : '';
+    st.style.color = MIHOMO_LISTEN_DIRTY ? 'var(--warn)' : '';
+  }
+  const filtered = mihomoFilteredNodes();
+  if(!nodes.length){
+    box.innerHTML = '<div class="hint" style="color:var(--dim)">mihomo 暂无节点。请检查独立 mihomo 的配置与订阅是否已加载。</div>';
+    return;
+  }
+  if(!filtered.length){
+    box.innerHTML = '<div class="hint" style="color:var(--dim)">当前没有搜索结果</div>';
+    return;
+  }
+  const portByKey = {};
+  ports.forEach(p => { portByKey[p.key] = p; });
+  box.innerHTML = '<div class="table-wrap"><table class="data-cards"><thead><tr>'
+    + '<th style="width:80px;text-align:center">开启监听</th><th>节点</th>'
+    + '<th style="width:90px;text-align:center">端口</th><th>监听地址</th>'
+    + '<th style="width:90px;text-align:center">延迟</th><th style="width:90px;text-align:center">操作</th>'
+    + '</tr></thead><tbody>'
+    + filtered.map(n => {
+        const p = portByKey[n.key];
+        const checked = !!sel[n.key];
+        return '<tr>'
+          + '<td style="text-align:center" data-label="开启监听"><input type="checkbox" class="mihomo-listen-check" data-key="' + esc(n.key) + '"'
+          +   (checked ? ' checked' : '') + ' onchange="toggleMihomoListenNode(this.dataset.key, this.checked)"></td>'
+          + '<td data-label="节点"><span style="font-weight:600">' + esc(n.name) + '</span>'
+          +   ' <span style="font-size:11px;color:var(--dim)">' + esc(n.source || n.provider || '配置内联') + '</span></td>'
+          + '<td style="text-align:center" data-label="端口">' + (p ? '<span class="badge ok mono">' + esc(p.port) + '</span>' : '<span style="color:var(--dim-light)">—</span>') + '</td>'
+          + '<td data-label="监听地址">' + (p
+              ? '<span class="mono" style="font-size:12px" data-no-i18n="1">' + esc(p.url) + '</span>'
+              : '<span style="color:var(--dim-light);font-size:12px">保存后分配</span>') + '</td>'
+          + '<td style="text-align:center" data-label="延迟">' + mihomoDelayHtml(n) + '</td>'
+          + '<td style="text-align:center" data-label="操作"><button class="sec mini" data-key="' + esc(n.key)
+          +   '" onclick="testMihomoNode(this.dataset.key, this)">测试</button></td>'
+          + '</tr>';
+      }).join('')
+    + '</tbody></table></div>'
+    + '<div class="legend"><span>账号通过代理槽绑定 mihomo 监听端口，不再直接绑定节点；端口改动保存后同步到代理槽即可。</span></div>';
+  applyTableSort('mihomoPortsList');
+}
+
+function toggleMihomoListenNode(key, checked){
+  const sel = mihomoListenSelection();
+  if(checked) sel[key] = true;
+  else delete sel[key];
+  MIHOMO_LISTEN_DIRTY = true;
+  const st = document.getElementById('mihomoPortsState');
+  if(st){
+    const count = Object.keys(sel).filter(k => sel[k]).length;
+    st.textContent = '（已选 ' + count + ' · 未保存）';
+    st.style.color = 'var(--warn)';
+  }
+}
+
+function mihomoSelectFilteredListeners(on, btn){
+  const filtered = mihomoFilteredNodes();
+  if(!filtered.length && on){ toast('当前没有搜索结果', 'warn'); return; }
+  const sel = mihomoListenSelection();
+  filtered.forEach(n => {
+    if(on) sel[n.key] = true;
+    else delete sel[n.key];
+  });
+  MIHOMO_LISTEN_DIRTY = true;
+  renderMihomoPorts();
+  toast(on ? '当前筛选结果已全选监听' : '已清空节点勾选（保存后生效）', 'ok');
+}
+
+async function saveMihomoListeners(btn){
+  if(btn) btn.disabled = true;
+  const sel = mihomoListenSelection();
+  const keys = Object.keys(sel).filter(k => sel[k]);
+  try{
+    const r = await postJSON('/mihomo/save', {enabled: true, enabled_nodes: keys});
+    applyMihomoReply(r);
+    // 保存后按契约再拉一次最新状态，确保端口映射与服务端一致
+    await loadMihomo(true);
+    toast(keys.length
+      ? ('监听端口已保存并重载：' + '已开启 ' + (MIHOMO.ports || []).length + ' 个监听端口，可点击「同步监听端口到代理槽」登记')
+      : '已关闭监听端口', 'ok');
+  }catch(e){
+    toast('操作失败: ' + e.message, 'bad');
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
+
+async function syncMihomoPortsToSlots(btn){
+  // 一键把 mihomo 当前监听端口登记为标准代理槽（后端按 URL 去重）。
+  if(btn){ btn.disabled = true; btn.textContent = '正在同步...'; }
+  try{
+    const body = {};
+    const ports = (MIHOMO && MIHOMO.ports) || [];
+    if(ports.length) body.ports = ports.map(p => ({key: p.key, name: p.name, port: p.port, url: p.url}));
+    const r = await postJSON('/proxy/slots/import-mihomo', body);
+    const slots = (r && r.slots) || [];
+    PROXY_SLOTS = slots;
+    SLOTS_DIRTY = false;
+    renderProxySlots();
+    const added = Number((r && r.added) || 0);
+    if(added === 0 && !slots.length){
+      toast('没有可同步的监听端口：请先在 Mihomo 页勾选节点并保存监听。', 'warn');
+    }else{
+      toast('已同步 ' + added + ' 个监听端口到代理槽', 'ok');
+    }
+    await loadProxySlots(true);
+  }catch(e){
+    toast('同步代理槽失败: ' + e.message, 'bad');
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = '同步监听端口到代理槽'; }
+  }
 }
 
 async function testMihomoNode(key, btn){
@@ -14890,8 +15611,7 @@ async function testMihomoNode(key, btn){
   try{
     const r = await postJSON('/mihomo/test', {node: key});
     const res = (r.results || [])[0] || {};
-    applyMihomoReply(r.status || MIHOMO);
-    await loadAccounts();
+    applyMihomoReply(r.status || MIHOMO, true);
     if(res.ok){
       const node = ((MIHOMO && MIHOMO.nodes) || []).find(n => n.key === key) || {};
       const where = [node.country, ipTypeLabel(node.ip_type)].filter(Boolean).join(' ');
@@ -14911,7 +15631,7 @@ async function testAllMihomoNodes(btn){
   if(btn){ btn.disabled = true; btn.textContent = '测试中...'; }
   try{
     const r = await postJSON('/mihomo/test', {});
-    applyMihomoReply(r.status || MIHOMO);
+    applyMihomoReply(r.status || MIHOMO, true);
     const results = r.results || [];
     const ok = results.filter(x => x.ok).length;
     toast('测试完成：' + ok + '/' + results.length + ' 个节点可用', ok ? 'ok' : 'warn');
@@ -14919,104 +15639,6 @@ async function testAllMihomoNodes(btn){
     toast('测试失败: ' + e.message, 'bad');
   }finally{
     if(btn){ btn.disabled = false; btn.textContent = '测试全部'; }
-  }
-}
-
-function mihomoNodeOptions(current){
-  const m = MIHOMO || {};
-  const nodes = m.nodes || [];
-  const sourceOf = n => String((n && n.source) || (n && n.provider) || '配置内联');
-  const groups = {};
-  nodes.forEach(n => { const src = sourceOf(n); (groups[src] = groups[src] || []).push(n); });
-  let html = '<option value=""' + (current ? '' : ' selected') + '>直连</option>';
-  Object.keys(groups).forEach(src => {
-    const list = groups[src] || [];
-    if(!list.length) return;
-    html += '<optgroup label="' + esc(src) + '">'
-      + list.map(n => '<option value="' + esc(n.key) + '"' + (n.key === current ? ' selected' : '') + '>'
-          + esc(n.name) + (n.delay_ms ? ' · ' + n.delay_ms + 'ms' : '') + '</option>').join('')
-      + '</optgroup>';
-  });
-  if(current && !nodes.some(n => n.key === current)){
-    html += '<option value="' + esc(current) + '" selected>' + esc(current + '（已失效）') + '</option>';
-  }
-  return html;
-}
-
-function renderMihomoAssignments(){
-  const box = document.getElementById('mihomoAssignList');
-  if(!box) return;
-  const m = MIHOMO || {};
-  const accounts = m.accounts || [];
-  const st = document.getElementById('mihomoAssignState');
-  if(st){
-    st.textContent = accounts.length
-      ? ('（' + accounts.filter(a => a.node).length + '/' + accounts.length + ' 个已分配）') : '';
-  }
-  if(!accounts.length){
-    box.innerHTML = '<div class="hint" style="color:var(--dim)">还没有账号。先在「网关」页添加账号。</div>';
-    return;
-  }
-  box.innerHTML = '<div class="table-wrap"><table class="data-cards"><thead><tr>'
-    + '<th>账号</th><th style="width:90px;text-align:center">版本</th><th style="width:90px;text-align:center">状态</th>'
-    + '<th style="width:300px">出口节点</th><th>当前代理</th>'
-    + '</tr></thead><tbody>'
-    + accounts.map(a => {
-        const uidAttr = esc(String(a.uid || '').replace(/[^\w.@-]/g, ''));
-        const realm = a.realm === 'cn'
-          ? '<span class="realm-badge-cn">国内版</span>'
-          : '<span class="realm-badge-intl">国际版</span>';
-        const status = a.enabled
-          ? '<span class="badge ok">启用</span>' : '<span class="badge off">停用</span>';
-        const proxy = a.proxy
-          ? '<span class="mono" style="font-size:12px">' + esc(a.proxy) + '</span>'
-          : '<span style="color:var(--dim-light)">直连</span>';
-        return '<tr>'
-          + '<td data-label="账号"><span style="font-weight:600">' + esc(a.nickname || String(a.uid || '').slice(0, 8)) + '</span></td>'
-          + '<td style="text-align:center" data-label="版本">' + realm + '</td>'
-          + '<td style="text-align:center" data-label="状态">' + status + '</td>'
-          + '<td data-label="出口节点"><select class="slot-select" style="width:100%;max-width:none" onchange="assignMihomoAccount(&quot;'
-          + uidAttr + '&quot;, this.value, this)">' + mihomoNodeOptions(a.node || '') + '</select></td>'
-          + '<td data-label="当前代理">' + proxy + '</td>'
-          + '</tr>';
-      }).join('')
-    + '</tbody></table></div>'
-    + '<div class="legend"><span>账号改动立即生效并重载独立 mihomo；同一节点可分配给多个账号，共用同一个出口端口。</span></div>';
-  applyTableSort('mihomoAssignList');
-}
-
-async function assignMihomoAccount(uid, node, el){
-  if(el) el.disabled = true;
-  try{
-    const r = await postJSON('/mihomo/assign', {uid: uid, node: node || ''});
-    applyMihomoReply(r);
-    await loadAccounts();
-    toast(node ? '节点已分配' : '已切换为直连', 'ok');
-  }catch(e){
-    toast('分配失败: ' + e.message, 'bad');
-    await loadMihomo(true);
-  }finally{
-    if(el) el.disabled = false;
-  }
-}
-
-async function clearAllMihomoAssignments(btn){
-  const accounts = (MIHOMO && MIHOMO.accounts) || [];
-  const assigned = accounts.filter(a => a.node);
-  if(!assigned.length){ toast('所有账号都已直连', 'ok'); return; }
-  if(!confirm('把 ' + assigned.length + ' 个账号全部切回直连？')) return;
-  if(btn) btn.disabled = true;
-  try{
-    const mapping = {};
-    assigned.forEach(a => { mapping[a.uid] = ''; });
-    const r = await postJSON('/mihomo/assign', {assignments: mapping});
-    applyMihomoReply(r);
-    await loadAccounts();
-    toast('已全部切回直连', 'ok');
-  }catch(e){
-    toast('操作失败: ' + e.message, 'bad');
-  }finally{
-    if(btn) btn.disabled = false;
   }
 }
 
@@ -15109,8 +15731,8 @@ function switchMainTab(tab){
   if(tab === 'tasks'){ loadGrowthTasks(); }
   if(tab === 'accounts' || (!_accountsSeparateTab && tab === 'gateway')){ loadActivityBoard(); }
   if(tab === 'analytics'){ loadAnalytics(); loadAnalyticsMatrix(); }
-  if(tab === 'settings'){ loadSettings(); }
-  if(tab === 'mihomo'){ loadMihomo(); loadMihomoLogs(); }
+  if(tab === 'settings'){ loadSettings(); loadProxySlots(); }
+  if(tab === 'mihomo'){ loadMihomo(); loadMihomoLogs(); loadProxySlots(true); }
   if(tab === 'agents'){ loadAgents(); }
   if(tab === 'logs'){
     startLogPolling();
