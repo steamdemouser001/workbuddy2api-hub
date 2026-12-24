@@ -360,7 +360,9 @@ REALM_CONFIGS = {
         "billing_ua": "WorkBuddy/%s" % wb_identity.DESKTOP_VERSION_INTL,
         "info_filename": "workbuddy-desktop-ai.info",
         "cache_dir_name": ".workbuddy-ai",
-        "has_checkin": False,
+        # WorkBuddy AI 自 2026-12-10 起也开放每日签到（Free 25 积分/天），
+        # 与国内版同一入口 /v2/billing/meter/daily-checkin，仅域名不同。
+        "has_checkin": True,
     },
     "cn": {
         "name": "国内版 (China)",
@@ -443,8 +445,9 @@ USER_AGENT = REALM_CONFIGS['intl']['chat_ua']
 #: code=0 下回「签到失败，已签到天数不足 7 天」。原先 `code == 0 or
 #: code == 10001` 一律当成功，把「请求处理中，请勿重复操作」这种明确没签成
 #: 的回执也记成了成功（实测一轮 27 个账号里 4 条，当天真签成 8 个）。
-CHECKIN_PENDING_HINTS = ("处理中", "请勿重复操作", "系统繁忙", "稍后再试")
-CHECKIN_ALREADY_HINTS = ("已签到",)
+CHECKIN_PENDING_HINTS = ("请求处理中", "处理中", "请勿重复操作", "稍后重试",
+                         "稍后再试", "系统繁忙")
+CHECKIN_ALREADY_HINTS = ("今天已签到", "今日已签到", "已经签到", "已签到", "明天再来")
 CHECKIN_FAILURE_HINTS = ("失败",)
 
 
@@ -454,17 +457,56 @@ def checkin_state(code, msg):
     只有 checked / already 能写 last_checkin：写早了（旧实现拿到 HTTP 200 就
     先写盘）会让当天 can_checkin() 恒为 False，这次失败被永久放弃，9 点与
     21 点两轮再也不会重试，面板还显示「今日已领」。
+
+    判定顺序：pending → failed → already → checked。
+    - pending 最先：「请求处理中，请勿重复操作」是明确没签成，且不能落盘；
+    - failed 先于 already：「签到失败，已签到天数不足 7 天」同时含「失败」和
+      「已签到」，语义是失败，不能被 already 抢走；
+    - 10001 在本仓库不是签到专属码（活动补偿「每人限领一次，您已领取过」也是它），
+      只有文案明确提到已签到/明天再来才按 already 处理，否则按 failed。
     """
     text = str(msg or "")
+    try:
+        code_num = int(code)
+    except (TypeError, ValueError):
+        code_num = None
     if any(k in text for k in CHECKIN_PENDING_HINTS):
         return "pending"
-    if code == 0:
+    if any(k in text for k in CHECKIN_FAILURE_HINTS):
+        return "failed"
+    if code_num in (0, 10001) and any(k in text for k in CHECKIN_ALREADY_HINTS):
+        return "already"
+    if code_num == 0:
         # 「失败」是唯一的硬词：CHECKIN_FAILURE_HINTS 之外的口径太宽，
         # 「签到成功，距离 7 天奖励还不足」里的「不足」会把成功判成失败。
-        return "failed" if any(k in text for k in CHECKIN_FAILURE_HINTS) else "checked"
-    if code == 10001:
-        return "already" if any(k in text for k in CHECKIN_ALREADY_HINTS) else "failed"
+        return "checked"
     return "failed"
+
+
+def checkin_ua(realm):
+    """签到端点使用的 UA。
+
+    优先使用 wb_identity.checkin_ua（若运行环境提供）；本地 wb_identity
+    尚未提供该函数时回退到与上游一致的 Electron 桌面端浏览器 UA。
+    """
+    fn = getattr(wb_identity, "checkin_ua", None)
+    if callable(fn):
+        try:
+            ua = fn(realm)
+            if ua:
+                return ua
+        except Exception:
+            pass
+    try:
+        ver = wb_identity.desktop_version("cn" if realm == "cn" else "intl")
+    except Exception:
+        ver = (getattr(wb_identity, "DESKTOP_VERSION_CN", "5.8.3") if realm == "cn"
+               else getattr(wb_identity, "DESKTOP_VERSION_INTL", "5.8.4"))
+    brand = ("WorkBuddy/%s" % ver if realm == "cn"
+             else "WorkBuddyAI/%s workbuddy-ai/%s" % (ver, ver))
+    return ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) %s Chrome/138.0.7204.251 Electron/37.10.3 Safari/537.36"
+            % brand)
 
 
 #: 国际版桌面端的版本号。以前这里硬编码 5.5.2，和 wb_identity 的
@@ -474,6 +516,93 @@ DEFAULT_UA_VERSION = wb_identity.DESKTOP_VERSION_INTL
 
 def get_realm_config(realm):
     return REALM_CONFIGS.get(realm) or REALM_CONFIGS["intl"]
+
+
+#: 签到瞬时错误文案（单次重试触发条件；与 wb_scheduler 保持一致）。
+CHECKIN_TRANSIENT_HINTS = ("请求处理中", "稍后重试", "稍后再试", "Temporary failure",
+                           "HTTP 429", "timeout", "timed out", "超时")
+
+
+def _checkin_sleep(seconds):
+    """可 monkeypatch 的 sleep 包装（测试里 patch wb_accounts._checkin_sleep）。"""
+    time.sleep(seconds)
+
+
+def checkin_is_transient_result(res):
+    """判断签到返回是否为可单次重试的瞬时错误（pending / 429 / 超时 / 稍后重试）。"""
+    if not isinstance(res, dict) or res.get("ok"):
+        return False
+    if res.get("state") == "pending":
+        return True
+    text = "%s %s" % (res.get("error") or "", res.get("msg") or "")
+    low = text.lower()
+    return any(k.lower() in low for k in CHECKIN_TRANSIENT_HINTS)
+
+
+def checkin_with_retry(account, trigger="manual", retries=1, log=None):
+    """单次签到执行 + 瞬时错误最多重试 1 次（退避 5~10 秒）。
+
+    供批量签到调度或面板批量入口调用；单账号手动直接调 account.checkin() 不走这里。
+    """
+    res = account.checkin(trigger=trigger)
+    attempts = max(0, min(1, int(retries or 0)))
+    for _ in range(attempts):
+        if not checkin_is_transient_result(res):
+            break
+        if log:
+            try:
+                log("账号 [%s] 签到遇到瞬时错误（%s），5~10s 后重试一次"
+                    % (str(account.uid)[:8], str(res.get("error") or res.get("msg") or "")[:60]))
+            except Exception:
+                pass
+        _checkin_sleep(random.uniform(5.0, 10.0))
+        res = account.checkin(trigger=trigger)
+    return res
+
+
+def batch_checkin(accounts, accounts_dir="", trigger="manual", retry_transient=True,
+                  log=None):
+    """批量签到统一防风控入口（供 wb_proxy 手动批量签到或后台调度调用）。
+
+    行为：
+    - 过滤掉企业号 / 静态 API Key / 不支持签到区域的账号；
+    - 先 random.shuffle 打乱顺序；
+    - 只对待签到（can_checkin() 为 True）的账号执行，首个签到前不空等，
+      相邻两次真实签到尝试之间 sleep random.uniform(*checkin_delay_range(dir))；
+      can_checkin() 为 False 的账号直接跳过不 sleep。
+    返回 {uid: result_dict}。
+    """
+    directory = accounts_dir or os.environ.get("ACCOUNTS_DIR") or ""
+    candidates = []
+    for acc in list(accounts or []):
+        if acc is None:
+            continue
+        if getattr(acc, "is_api_key", False) or acc.uses_enterprise_billing() or acc.is_enterprise():
+            continue
+        if not get_realm_config(acc.realm).get("has_checkin"):
+            continue
+        candidates.append(acc)
+    random.shuffle(candidates)
+    results = {}
+    touched = False
+    lo, hi = wb_settings.checkin_delay_range(directory)
+    for acc in candidates:
+        try:
+            if not acc.can_checkin():
+                continue
+        except Exception:
+            continue
+        if touched:
+            delay = random.uniform(lo, hi)
+            if delay > 0:
+                _checkin_sleep(delay)
+        touched = True
+        if retry_transient:
+            res = checkin_with_retry(acc, trigger=trigger, log=log)
+        else:
+            res = acc.checkin(trigger=trigger)
+        results[getattr(acc, "uid", "")] = res
+    return results
 
 
 def tier_from_summary(data):
@@ -978,8 +1107,22 @@ class Account(object):
         # it has always had; never persisted, never exported.
         self.last_error_detail = ""
         self.cooldown_until = 0.0
+        # --- 子代理 C：刷新诊断与余额保护持久化字段（与代理字段无关） ---
+        # 最近一次刷新失败的脱敏诊断摘要（<=300 字），持久化以便重启后仍能解释
+        # 为什么不可续期；明确吊销 (invalid_grant/revoked) 另落 refreshRevoked，
+        # 刷新成功后一起清空并写盘。不在 RUNTIME_ONLY_FIELDS 内。
+        self.last_auth_error = str(data.get("lastAuthError") or "")[:300]
+        try:
+            self.last_auth_error_at = max(0.0, float(data.get("lastAuthErrorAt") or 0))
+        except (TypeError, ValueError):
+            self.last_auth_error_at = 0.0
+        # lastErrorDetail 落盘只承载刷新诊断正文（普通 429 的 detail 仍是运行时态）。
+        self.last_auth_error_detail = (str(data.get("lastErrorDetail") or "")[:2000]
+                                       if self.last_auth_error else "")
+        self.refresh_revoked = (bool(data.get("refreshRevoked", False))
+                                and not self.is_api_key)
         # 运行时标记：上游返回 401 或 token 为空时置为 True，提示需重新登录
-        self.token_expired = bool(not self.access_token)
+        self.token_expired = bool(not self.access_token or self.refresh_revoked)
         # 上游账号级风控限制（403 / code 11140「账号存在异常行为，已被限制
         # 使用」）的解除时刻。与上面那些节流窗口不同，这一条**持久化**：上游的
         # 限制按小时到工作日计，网关重启 / 换身分 / 刷新 token 都不能让它重新
@@ -1012,11 +1155,14 @@ class Account(object):
         # model_cooldowns 同款运行时态：重启即清零（6004 的撞线时刻另有持久化的
         # model_caps["at"]）。
         self.model_cooldowns_at = {}
-# 402 (out of credits): a hard park until the next local 04:00,
-        # instead of a short cooldown that would retry an empty account all
-        # day. Runtime-only, like the other throttle windows; a balance
-        # refresh that shows credits again lifts it early.
-        self.balance_until = 0.0
+        # 402 / 429 code 14018 (out of credits): a hard park until the next local
+        # 04:00. Persisted as balanceUntil so a gateway restart cannot resume
+        # burning an already-exhausted credential; a balance refresh that shows
+        # credits again (revive_balance_cooldown) or expiry lifts it early.
+        try:
+            self.balance_until = max(0.0, float(data.get("balanceUntil") or 0.0))
+        except (TypeError, ValueError):
+            self.balance_until = 0.0
 # Account-level failure streaks; see the *_backoff() helpers above.
         # All runtime-only, like the other throttle windows: a restart clears
         # them and the account gets a clean slate.
@@ -1165,6 +1311,13 @@ class Account(object):
             "disabledModels": list(self.disabled_models),
             "lastError": self.last_error,
             "cooldownUntil": self.cooldown_until,
+            # 刷新诊断与吊销标记、余额保护停泊（持久化，重启后保留）
+            "lastAuthError": self.last_auth_error,
+            "lastAuthErrorAt": self.last_auth_error_at,
+            "lastErrorDetail": (self.last_auth_error_detail
+                                or self.last_error_detail or ""),
+            "refreshRevoked": bool(self.refresh_revoked),
+            "balanceUntil": float(self.balance_until or 0.0),
             # 持久化：上游风控限制按小时到工作日计，重启后仍然成立（见
             # note_restricted）。导出的文档会带上它供查看，导入侧
             # normalise_import_row() 不认这个字段，换机器不会把账号一起停掉。
@@ -1256,7 +1409,12 @@ class Account(object):
             "needRelogin": is_token_expired,
             "hasRefreshToken": bool(self.refresh_token),
             "lastError": last_error,
-            "lastErrorDetail": last_error_detail or None,
+            "lastErrorDetail": last_error_detail or self.last_auth_error_detail or None,
+            "lastAuthError": self.last_auth_error or None,
+            "lastAuthErrorAt": self.last_auth_error_at or None,
+            "refreshRevoked": bool(self.refresh_revoked),
+            "balanceUntil": float(self.balance_until or 0.0),
+            "balanceProtected": self.balance_until > now,
             "inCooldown": deadline > now,
             "cooldownFor": round(max(0.0, deadline - now)) or None,
             # 上游账号级风控限制（403 / 11140）：面板据此把账号标成「风控限制」
@@ -1298,13 +1456,43 @@ class Account(object):
             "lastCheckin": self.last_checkin,
             "lastDailyChat": self.last_daily_chat,
             "lastActivityReport": self.last_activity_report,
-            "canCheckin": self.realm == "cn" and not self.uses_enterprise_billing(),
-            "canDailyChat": self.realm == "intl",
+            "canCheckin": (self.realm in ("cn", "intl")
+                           and bool(get_realm_config(self.realm).get("has_checkin"))
+                           and not self.uses_enterprise_billing()),
+            "canDailyChat": self.realm == "intl" and self._intl_daily_chat_enabled(),
+            "intlDailyChatEnabled": self._intl_daily_chat_enabled(),
             "canReportActivity": (self.realm in ("cn", "intl")
                                   and not self.uses_enterprise_billing()),
             "machineId": derive_id(self.uid, "machine"),
             "sessionId": session_id(self.uid),
         }
+
+    @property
+    def lastAuthError(self):
+        return self.last_auth_error
+
+    @lastAuthError.setter
+    def lastAuthError(self, value):
+        self.last_auth_error = str(value or "")[:300]
+
+    @property
+    def lastAuthErrorAt(self):
+        return self.last_auth_error_at
+
+    @lastAuthErrorAt.setter
+    def lastAuthErrorAt(self, value):
+        try:
+            self.last_auth_error_at = max(0.0, float(value or 0))
+        except (TypeError, ValueError):
+            self.last_auth_error_at = 0.0
+
+    @property
+    def refreshRevoked(self):
+        return self.refresh_revoked
+
+    @refreshRevoked.setter
+    def refreshRevoked(self, value):
+        self.refresh_revoked = bool(value)
 
     def credential_mask(self):
         """脱敏后的凭证：静态 Key 显示 `ck_<id>.***`，OAuth token 不回显。
@@ -1754,9 +1942,12 @@ class Account(object):
         # 四种惩罚的到期时间各走各的，谁把时间推得最远就报谁：只报「冷却」
         # 会让人往 429 的方向查，而实际可能是上游连续断连触发的熔断（30 分钟
         # 起，与账号本身无关），或者余额保护这类完全不同的原因。
+        self.clear_expired_balance(now)
+        balance_penalty = (self.balance_until
+                           if self.balance_blocked(model=model, now=now) else 0.0)
         penalties = [("上游风控限制", self.restricted_until),
                      ("熔断", self.breaker_until), ("降权", self.degrade_until),
-                     ("余额保护", self.balance_until), ("软限流冷却", self.cooldown_until)]
+                     ("余额保护", balance_penalty), ("软限流冷却", self.cooldown_until)]
         if model:
             penalties.append(("模型 %s 冷却" % model, self.model_cooldowns.get(model, 0.0)))
         label, until = max(penalties, key=lambda item: item[1])
@@ -1800,6 +1991,9 @@ class Account(object):
         # 人工黑名单排在最前：它是静态配置（最便宜），而且在语义上优先于所有
         # 「暂时不可用」的判断 —— 被禁用的模型不该因为账号恰好恢复了就漏进来。
         if self.model_disabled(model):
+            return False
+        # 14018 / 402 余额保护停泊：已到期自动清零；未到期只放行已确认的免费模型。
+        if self.balance_blocked(model=model):
             return False
         # A PRO-only model must not be served by a free account: the upstream
         # answers 11158, which used to be discovered only after spending the
@@ -2051,34 +2245,109 @@ class Account(object):
         }
         if self.enterprise_id:
             headers["X-Enterprise-Id"] = self.enterprise_id
+        secrets_to_hide = [self.refresh_token, self.access_token]
         try:
             payload = http_json(url, data=b"{}", method="POST", headers=headers, timeout=30,
                                 proxy=self.proxy)
-        except Exception as exc:
-            err_msg = str(exc)
-            if "401" in err_msg or "Authorization" in err_msg or "Unauthorized" in err_msg:
+        except urllib.error.HTTPError as exc:
+            body = _http_error_body_text(exc)
+            status = getattr(exc, "code", None)
+            challenge = auth_challenge(getattr(exc, "headers", None))
+            ctype = ""
+            try:
+                ctype = str((exc.headers or {}).get("Content-Type") or "")
+            except Exception:
+                ctype = ""
+            summary = _redact_auth_text(http_error_message(exc, body, limit=400),
+                                        secrets_to_hide)[:300]
+            detail_text = _redact_auth_text(body, secrets_to_hide)[:2000]
+            self.last_auth_error = summary
+            self.last_auth_error_at = time.time()
+            self.last_auth_error_detail = detail_text
+            obj = _parse_json_dict(body)
+            is_html = ("<html" in body.lstrip().lower()[:256]
+                       or "text/html" in ctype.lower())
+            revoked = (not is_html) and _is_confirmed_refresh_revocation(
+                status, obj, body, challenge)
+            if revoked:
+                self.refresh_revoked = True
                 self.token_expired = True
-                self._set_last_error("登录已过期 (HTTP 401)，请重新登录")
+                self._set_last_error(
+                    "refresh token 已被吊销 (invalid_grant)，请重新登录")
+                self.last_error_detail = detail_text
             else:
-                self._set_last_error("refresh failed: %s" % exc)
+                # 裸 HTML 401（WAF/Cloudflare/反向代理拦截页）、无 WWW-Authenticate 的
+                # 裸 401/403、5xx：只记诊断，绝不据此把凭证标成永久失效或停用账号。
+                non_html_401 = (status == 401 and not is_html
+                                and (bool(challenge) or obj is not None)
+                                and _auth_failure_text(http_error_message(exc, body)))
+                if non_html_401:
+                    self.token_expired = True
+                    self._set_last_error("登录已过期 (HTTP 401)，请重新登录")
+                    self.last_error_detail = detail_text
+                else:
+                    self._set_last_error("refresh failed: %s" % summary[:160])
+                    self.last_error_detail = detail_text
+            self._persist_refresh_diagnostic()
             return False
-        data = (payload.get("data") or {})
-        data = data.get("data") or data
-        token = data.get("accessToken")
+        except Exception as exc:
+            # 超时 / DNS / TLS / 连接失败等网络异常：只记瞬时诊断，不改永久状态。
+            summary = _redact_auth_text("refresh network error: %s" % exc,
+                                        secrets_to_hide)[:300]
+            self.last_auth_error = summary
+            self.last_auth_error_at = time.time()
+            self.last_auth_error_detail = summary
+            self._set_last_error("refresh failed: %s" % summary[:160])
+            self.last_error_detail = summary
+            self._persist_refresh_diagnostic()
+            return False
+        data = (payload.get("data") or {}) if isinstance(payload, dict) else {}
+        data = (data.get("data") or data) if isinstance(data, dict) else {}
+        token = data.get("accessToken") if isinstance(data, dict) else None
         if not token:
+            msg = payload.get("msg") if isinstance(payload, dict) else ""
+            if isinstance(payload, dict) and _is_confirmed_refresh_revocation(
+                    None, payload, json.dumps(payload, ensure_ascii=False), ""):
+                summary = _redact_auth_text(
+                    "refresh rejected: %s" % json.dumps(payload, ensure_ascii=False)[:240],
+                    secrets_to_hide)[:300]
+                self.refresh_revoked = True
+                self.last_auth_error = summary
+                self.last_auth_error_at = time.time()
+                self.last_auth_error_detail = summary
+            else:
+                summary = _redact_auth_text(
+                    "refresh returned no token (%s)" % msg, secrets_to_hide)[:300]
+                self.last_auth_error = summary
+                self.last_auth_error_at = time.time()
+                self.last_auth_error_detail = ""
             self.token_expired = True
-            self._set_last_error("refresh returned no token (%s)" % payload.get("msg"))
+            self._set_last_error("refresh returned no token (%s)" % msg)
+            self._persist_refresh_diagnostic()
             return False
         self.access_token = token
         self.refresh_token = data.get("refreshToken") or self.refresh_token
         self.expires_at = jwt_exp(token) or self.expires_at
         self.token_expired = False
+        self.refresh_revoked = False
+        self.last_auth_error = ""
+        self.last_auth_error_at = 0.0
+        self.last_auth_error_detail = ""
         with self._throttle_lock:
             self.last_error = ""
+            self.last_error_detail = ""
             self.cooldown_until = 0
-        if self.path and os.path.exists(os.path.dirname(self.path)):
-            self.save(os.path.dirname(self.path))
+        self._persist_refresh_diagnostic()
         return True
+
+    def _persist_refresh_diagnostic(self):
+        """刷新诊断变化后落盘（目录存在时），写盘失败不影响刷新结论。"""
+        try:
+            directory = os.path.dirname(self.path) if self.path else ""
+            if directory and os.path.isdir(directory):
+                self.save(directory)
+        except Exception:
+            pass
 
     def task_active(self):
         """Whether scheduled / manual tasks may touch this account.
@@ -2087,11 +2356,35 @@ class Account(object):
         """
         return bool(self.tasks_enabled)
 
+    def _settings_dir(self):
+        """账号所属 settings.json 目录：优先凭证档目录，回退 ACCOUNTS_DIR。"""
+        directory = getattr(self, "accounts_dir", "") or ""
+        if not directory and self.path:
+            directory = os.path.dirname(self.path)
+        if not directory:
+            directory = (os.environ.get("ACCOUNTS_DIR")
+                         or os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                         "accounts"))
+        return directory
+
+    def _intl_daily_chat_enabled(self):
+        """国际版每日网页活跃总开关；读盘异常一律按关闭处理（防风控保守默认）。"""
+        if self.realm != "intl":
+            return False
+        try:
+            return bool(wb_settings.intl_daily_chat_enabled(self._settings_dir()))
+        except Exception:
+            return False
+
     def can_checkin(self):
-        if self.realm != "cn":
+        """账号层面今天是否还能签到（不在这里卡自动调度开关 intl_checkin_enabled）。"""
+        if (self.realm not in ("cn", "intl")
+                or not get_realm_config(self.realm).get("has_checkin")):
             return False
         # 无个人成长体系：企业号上游直接拒，静态 Key 连个人身份都没有。
-        if self.uses_enterprise_billing():
+        if getattr(self, "is_api_key", False):
+            return False
+        if self.uses_enterprise_billing() or self.is_enterprise():
             return False
         if not self.last_checkin:
             return True
@@ -2100,6 +2393,8 @@ class Account(object):
 
     def can_daily_chat(self):
         if self.realm != "intl":
+            return False
+        if not self._intl_daily_chat_enabled():
             return False
         # 403 / code 11140 is an account-level restriction. Scheduled daily
         # activity must respect the same persisted restriction window as normal
@@ -2220,6 +2515,8 @@ class Account(object):
         """
         if self.realm != "intl":
             return {"ok": False, "error": "web daily chat is only for international accounts"}
+        if not self._intl_daily_chat_enabled():
+            return _intl_daily_chat_disabled_result()
         # 当日已经成功过一次就不再开新会话：多个定时点、手动触发与并发调度
         # 可能在同一账号上重叠，重复跑只会多消耗一次网页活跃额度。
         if not self.can_daily_chat():
@@ -2660,6 +2957,8 @@ class Account(object):
         """
         if self.realm != "intl":
             return {"ok": False, "error": "daily chat is only for international accounts"}
+        if not self._intl_daily_chat_enabled():
+            return _intl_daily_chat_disabled_result()
         # 11140 的限制窗口要和普通 chat 一样先挡住；这里单独返回失败形状，
         # 不能把「账号受限」伪装成「今日活跃已完成」。
         if self.restricted_until > time.time():
@@ -2676,6 +2975,8 @@ class Account(object):
 
     def _daily_chat_upstream(self, web=None):
         """每日活跃对话的实际流程；返回形状见 daily_chat。"""
+        if self.realm != "intl" or not self._intl_daily_chat_enabled():
+            return _intl_daily_chat_disabled_result()
         import wb_proxy
         url = self.chat_base_url() + wb_proxy.CHAT_PATH
         model = self.daily_chat_model()
@@ -2776,6 +3077,12 @@ class Account(object):
                 upstream_code = body.get("code") if isinstance(body, dict) else None
             except Exception:
                 pass
+            if is_balance_exhausted_error(exc.code, upstream_code, err):
+                # 14018 / 402 是积分耗尽而不是凭证失效：归余额保护停泊，不标 token_expired。
+                self.note_balance_cooled("HTTP %s 余额保护: %s" % (exc.code, err[:80]),
+                                         model=model)
+                return {"ok": False, "balanceProtected": True,
+                        "error": f"HTTP {exc.code} (balance exhausted): {err[:100]}"}
             if exc.code == 403 and upstream_code == 11140:
                 self.note_restricted(detail=err)
                 if self.path and os.path.exists(os.path.dirname(self.path)):
@@ -2787,59 +3094,77 @@ class Account(object):
             return {"ok": False, "error": str(exc)}
 
     def checkin(self, trigger="unknown"):
-        """国内版每日签到。
+        """每日签到（国内版 / 国际版，国际版自 2026-12-10 起开放）。
 
         trigger 只用于活动历史的来源标注（scheduler / manual / account_add /
         account_import）；记录写失败不会改变签到结果。
+        单账号手动调用本方法不做 shuffle、不做初始延时，也不自动重试；
+        批量错峰与瞬时重试由 wb_scheduler / batch_checkin / checkin_with_retry 负责。
         """
-        if self.realm != "cn":
-            return {"ok": False, "error": "checkin is only available for CN realm accounts"}
+        if (self.realm not in ("cn", "intl")
+                or not get_realm_config(self.realm).get("has_checkin")):
+            return {"ok": False, "error": "checkin is not available for this realm"}
         if self.is_api_key:
             return {"ok": False, "error": "API key accounts have no checkin programme"}
-        if self.is_enterprise():
+        if self.uses_enterprise_billing() or self.is_enterprise():
             return {"ok": False, "error": "enterprise accounts do not support checkin"}
         res = self._checkin_upstream()
         wb_activity.record_attempt(self, wb_activity.TASK_CHECKIN, trigger, res)
         return res
 
+    def _mark_checkin_done(self, state):
+        """记下「今天签过了」，供 can_checkin() 的当日闸门用。
+
+        already 只在当天还没有记录时才补写：保留当天真实签到时间（可能是 9 点
+        那轮定时器签的），不要被用户晚上又点一次覆盖成点击时刻。
+        """
+        today = time.strftime("%Y-%m-%d")
+        if state == "already" and str(self.last_checkin or "").startswith(today):
+            return
+        self.last_checkin = time.strftime("%Y-%m-%d %H:%M:%S")
+        if self.path and os.path.exists(os.path.dirname(self.path)):
+            self.save(os.path.dirname(self.path))
+
     def _checkin_upstream(self):
         """签到的实际请求；返回形状见 checkin。"""
-        cfg = get_realm_config("cn")
+        cfg = get_realm_config(self.realm)
         url = cfg["billing_upstream"] + CHECKIN_PATH
         headers = self.headers(purpose="billing")
+        headers["User-Agent"] = checkin_ua(self.realm)
+        headers.pop("Accept-Language", None)
         try:
             payload = http_json(url, data=b"{}", method="POST", headers=headers, timeout=15,
                                 proxy=self.proxy)
+            payload = payload if isinstance(payload, dict) else {}
             code = payload.get("code", -1)
             msg = payload.get("msg") or "ok"
             state = checkin_state(code, msg)
             if state in ("checked", "already"):
-                self.last_checkin = time.strftime("%Y-%m-%d %H:%M:%S")
-                if self.path and os.path.exists(os.path.dirname(self.path)):
-                    self.save(os.path.dirname(self.path))
+                self._mark_checkin_done(state)
                 return {"ok": True, "state": state, "code": code, "msg": msg,
                         "data": payload.get("data")}
             return {"ok": False, "state": state, "code": code, "msg": msg, "error": msg}
         except urllib.error.HTTPError as exc:
             try:
-                raw_b = exc.read().decode("utf-8") or "{}"
-                body = json.loads(raw_b)
+                raw = exc.read()
+                raw_b = (raw.decode("utf-8", "replace") if isinstance(raw, bytes)
+                         else str(raw or ""))
+                body = json.loads(raw_b or "{}")
                 code = body.get("code")
                 msg = body.get("msg") or ("HTTP %d" % exc.code)
                 # 上游如果在今日已签到时返回 HTTP 400 且文案写「今天已签到」，
                 # 说明今日事实上已处于签到完成状态，按成功处理并记录时间。
                 state = checkin_state(code, msg)
-                if state == "already":
-                    self.last_checkin = time.strftime("%Y-%m-%d %H:%M:%S")
-                    if self.path and os.path.exists(os.path.dirname(self.path)):
-                        self.save(os.path.dirname(self.path))
+                if state in ("checked", "already"):
+                    self._mark_checkin_done(state)
                     return {"ok": True, "state": state, "code": code, "msg": msg,
                             "data": body.get("data")}
                 return {"ok": False, "state": state, "code": code, "msg": msg, "error": msg}
             except Exception:
-                return {"ok": False, "error": "HTTP %d" % exc.code}
+                return {"ok": False, "state": "failed", "error": "HTTP %d" % exc.code,
+                        "msg": "HTTP %d" % exc.code}
         except Exception as exc:
-            return {"ok": False, "error": str(exc)}
+            return {"ok": False, "state": "failed", "error": str(exc), "msg": str(exc)}
 
     def report_activity(self):
         """国内版对话活跃上报：一条 /v2/report 点亮官方 growth 连登。
@@ -3467,12 +3792,19 @@ class Account(object):
 
     def note_error(self, message, cooldown=60, single_account=False, model=None, until=None,
                    detail=None):
+        combined = str(message or "")
+        if detail:
+            combined = combined + " " + str(detail)
+        # 14018 / 402 是积分/额度耗尽，优先走余额保护而不是软限流或凭证失效。
+        if is_balance_exhausted_text(message, detail):
+            return self.note_balance_cooled(
+                message or "HTTP 402 (insufficient credits)", detail=detail, model=model)
         with self._throttle_lock:
             self.last_error = str(message)[:200]
             # The visible label keeps its existing truncation; `detail` carries the
             # untouched upstream body so the panel can show it on hover.
             self.last_error_detail = str(detail)[:2000] if detail else ""
-            if _auth_failure_text(message):
+            if _auth_failure_text(combined):
                 self.token_expired = True
             if model:
                 # Model-scoped throttle: keep the account usable for every other model.
@@ -3513,20 +3845,77 @@ class Account(object):
                 self.restricted_until = now + max(1.0, wait)
         return self.restricted_until
 
-    def note_balance_cooled(self, message="insufficient credits"):
-        """402 / out of credits: park until the next local 04:00.
+    def note_balance_cooled(self, message="insufficient credits", detail=None, model=None,
+                            now=None):
+        """402 / 14018 out of credits: park until the next local 04:00.
 
         A short cooldown would hand the empty account out again minutes
         later, and every request to it fails the same way; the daily reset
         is when credits come back, so that is the wall clock this waits for.
         A refresh that shows credits again can lift it early - see
-        revive_balance_cooldown().
+        revive_balance_cooldown(). If the trigger happened on an explicitly
+        free model, only that model is cooled instead of parking the whole
+        account. Persisted via balanceUntil.
         """
-        until = next_local_4am()
+        until = balance_guard_until(now)
+        current = time.time() if now is None else now
+        if model and is_free_model(model, self.free_models):
+            with self._throttle_lock:
+                self.last_error = str(message)[:200]
+                if detail:
+                    self.last_error_detail = str(detail)[:2000]
+                self.model_cooldowns[model] = max(
+                    self.model_cooldowns.get(model, 0.0), until)
+                self.model_cooldowns_at.setdefault(model, current)
+            return until
         with self._throttle_lock:
             self.last_error = str(message)[:200]
+            if detail:
+                self.last_error_detail = str(detail)[:2000]
             self.balance_until = max(self.balance_until, until)
+        self._persist_balance_until()
         return until
+
+    def park_balance(self, now=None):
+        """公开接口：把账号停泊到下一个本地 04:00（或指定时刻推导的 04:00）并落盘。"""
+        until = balance_guard_until(now)
+        with self._throttle_lock:
+            self.balance_until = max(float(self.balance_until or 0.0), until)
+        self._persist_balance_until()
+        return self.balance_until
+
+    def clear_expired_balance(self, now=None):
+        """若 balance_until 已到期则清零并落盘，返回当前生效的停泊截止时间。"""
+        now = time.time() if now is None else now
+        expired = False
+        with self._throttle_lock:
+            until = float(self.balance_until or 0.0)
+            if until and until <= now:
+                self.balance_until = 0.0
+                expired = True
+            until = float(self.balance_until or 0.0)
+        if expired:
+            self._persist_balance_until()
+        return until
+
+    def balance_blocked(self, model=None, now=None):
+        """选号判定：处于余额保护停泊期且目标模型不是免费模型时返回 True。"""
+        now = time.time() if now is None else now
+        until = self.clear_expired_balance(now)
+        if until <= now:
+            return False
+        if model and (is_free_model(model, self.free_models)
+                      or self.model_is_free(model)):
+            return False
+        return True
+
+    def _persist_balance_until(self):
+        try:
+            directory = os.path.dirname(self.path) if self.path else ""
+            if directory and os.path.isdir(directory):
+                self.save(directory)
+        except Exception:
+            pass
 
     def revive_balance_cooldown(self):
         """A balance refresh that shows credits again lifts the 402 park only.
@@ -3547,6 +3936,7 @@ class Account(object):
             self.balance_until = 0.0
             self.last_error = ""
             self.last_error_detail = ""
+        self._persist_balance_until()
         return True
 
     def note_soft_rate(self, message):
@@ -3659,16 +4049,26 @@ class Account(object):
             self.last_error = ""
             self.last_error_detail = ""
             self.cooldown_until = 0.0
+            self.balance_until = 0.0
             self.token_expired = False
+            self.refresh_revoked = False
+            self.last_auth_error = ""
+            self.last_auth_error_at = 0.0
+            self.last_auth_error_detail = ""
 
     def throttle_wait(self, model=None):
         """Seconds until this account can serve `model` again (0 = right now)."""
         if not self.enabled or not self.access_token:
             return 0.0
         now = time.time()
+        self.clear_expired_balance(now)
         with self._throttle_lock:
+            balance_wait = 0.0
+            if not (model and (is_free_model(model, self.free_models)
+                               or self.model_is_free(model))):
+                balance_wait = max(0.0, self.balance_until - now)
             wait = max(0.0, self.cooldown_until - now,
-                       self.balance_until - now, self.breaker_until - now,
+                       balance_wait, self.breaker_until - now,
                        self.degrade_until - now, self.restricted_until - now)
             if model:
                 wait = max(wait, max(0.0, self.model_cooldowns.get(model, 0.0) - now))
@@ -3702,6 +4102,7 @@ class Account(object):
                 self.last_error_detail = ""
                 self.cooldown_until = 0
                 self.balance_until = 0.0
+                self._persist_balance_until()
             # 上游账号级风控限制（restricted_until）故意不在这里清：它不是本机
             # 记的限流窗口，而是上游对账号的标记；换身分 / 重试 / 刷新都不该把
             # 它放回池子（见 note_restricted）。
@@ -3797,6 +4198,275 @@ def http_error_message(exc, detail, limit=None):
 
 
 def _auth_failure_text(text):
+    """True for a credential-shaped 401, not an intermediate proxy page.
+
+    A bare 401 from openresty / nginx (an HTML error page) is not evidence
+    that the token is dead: parking the account on it would take a healthy
+    credential out of rotation until a manual re-login (#435). Only mark the
+    account when the failure itself names authorization.
+
+    RFC 6750 `error="invalid_token"` is such a naming, and it outranks the HTML
+    bail-out: APISIX (copilot.tencent.com) rejects a dead token with an HTML
+    page and puts the reason in `WWW-Authenticate`, so the body alone looks
+    exactly like a proxy page while the header says the credential is bad.
+    `http_error_message()` keeps that header in the diagnosis string.
+    """
+    raw = str(text or "")
+    lower = raw.lower()
+    # 14018 是积分/额度耗尽，不是凭证失效：显式业务码 14018 一律不判 auth 失效。
+    payload = _parse_json_dict(raw)
+    if payload is not None:
+        if _extract_error_code(payload) == 14018:
+            return False
+    elif is_balance_exhausted_text(raw):
+        return False
+    if "invalid_token" in lower or "invalid-token" in lower:
+        return True
+    if "<html" in lower:
+        return False
+    # 显式 HTTP 状态非 401（如 429/402/403）时，忽略 requestId 里的裸 401 数字，
+    # 但仍认精确的凭证失效短语（unauthorized / authorization / token expired）。
+    status = re.search(r"\bhttp(?:error)?\s+(\d{3})\b", lower)
+    if status:
+        if status.group(1) == "401":
+            return True
+        if "token is invalid" in lower or "invalid access token" in lower:
+            return True
+        return ("unauthorized" in lower or "authorization" in lower
+                or "token expired" in lower)
+    explicit_401 = re.search(r"(?:^|[\s:(])401(?:$|[\s:),.])", lower)
+    if "token is invalid" in lower or "token invalid" in lower or "invalid access token" in lower:
+        return True
+    return (explicit_401 is not None
+            or "unauthorized" in lower or "authorization" in lower
+            or "token expired" in lower)
+
+
+def _parse_json_dict(text):
+    try:
+        obj = json.loads(text)
+    except Exception:
+        return None
+    return obj if isinstance(obj, dict) else None
+
+
+def _extract_error_code(value):
+    """从嵌套 JSON 中提取数值型业务码 code / errorCode / error_code。"""
+    if not isinstance(value, dict):
+        return None
+    for key in ("code", "errorCode", "error_code"):
+        raw = value.get(key)
+        if isinstance(raw, bool):
+            continue
+        if isinstance(raw, (int, float)):
+            return int(raw)
+        if isinstance(raw, str) and raw.strip().lstrip("-").isdigit():
+            try:
+                return int(raw.strip())
+            except ValueError:
+                pass
+    for key in ("error", "data", "detail"):
+        found = _extract_error_code(value.get(key))
+        if found is not None:
+            return found
+    return None
+
+
+def balance_guard_until(now=None):
+    """余额保护停泊截止时间：下一个本地 04:00 的 epoch 秒。
+
+    规则：当前时间 < 今天 04:00 -> 今天 04:00；否则（>= 今天 04:00）-> 明天 04:00。
+    额外保证至少覆盖到 now + 61 秒，避免 03:59:59 命中时只停 1 秒又立刻撞墙。
+    """
+    now = time.time() if now is None else now
+    lt = time.localtime(now)
+    stamp = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday,
+                         4, 0, 0, 0, 0, -1))
+    if stamp <= now:
+        stamp += 86400
+    return max(stamp, now + 61.0)
+
+
+def is_balance_exhausted_error(status_code, code, text=""):
+    """HTTP 429 + 业务码 14018，或 HTTP 402 / code 402 积分不足时返回 True。
+
+    14018 是「积分/额度耗尽」而不是凭证失效，必须优先于任何 auth 判断分流到
+    余额保护停泊。普通 429（如 6004/14003 限频）与 401 不在此列。
+    """
+    try:
+        status = int(status_code) if status_code is not None else None
+    except (TypeError, ValueError):
+        status = None
+    try:
+        biz_code = int(code) if code is not None else None
+    except (TypeError, ValueError):
+        biz_code = None
+    if biz_code is None and text:
+        payload = _parse_json_dict(text)
+        biz_code = _extract_error_code(payload) if payload else None
+    if status == 429 and biz_code == 14018:
+        return True
+    if status == 402:
+        return True
+    if biz_code == 402 and text:
+        low = str(text).lower()
+        if any(k in low for k in ("credit", "balance", "quota", "insufficient",
+                                  "积分", "额度", "余额")):
+            return True
+    return False
+
+
+def is_balance_exhausted_text(message, detail=None):
+    """从字符串形式（如 note_error 的 message/detail）判断是否属于 14018/402。"""
+    for part in (message, detail):
+        text = str(part or "")
+        if not text:
+            continue
+        payload = _parse_json_dict(text)
+        if payload:
+            status = payload.get("status") or payload.get("httpStatus")
+            code = _extract_error_code(payload)
+            if is_balance_exhausted_error(status, code, text):
+                return True
+            if code == 14018:
+                return True
+        low = text.lower()
+        if "14018" in text:
+            # 14018 只在明确以业务码/错误码出现或带 HTTP 429 时认，避免 requestId 子串误伤
+            if (re.search(r"(?:\"code\"\s*:\s*|code[=:\s]\s*)14018\b", low)
+                    or re.search(r"\bhttp\s+429\b", low)):
+                return True
+        if re.search(r"\bhttp\s+402\b", low):
+            return True
+    return False
+
+
+#: 免费模型判定钩子：wb_proxy 启动后可注入基于实时目录 credits 精确判定的函数。
+_FREE_MODEL_PROVIDER = None
+
+
+def set_free_model_checker(fn):
+    """注入/清除免费模型判定钩子 fn(model) -> bool（返回 None 恢复原默认判定）。"""
+    global _FREE_MODEL_PROVIDER
+    _FREE_MODEL_PROVIDER = fn if callable(fn) else None
+
+
+def _catalog_credits_value(raw):
+    """把目录里的 credits 字段（'x0.00' / '0' / '0.00x' / 0）规范化判定是否免费。"""
+    if isinstance(raw, bool) or raw is None:
+        return False
+    if isinstance(raw, (int, float)):
+        return float(raw) == 0.0
+    s = str(raw).strip().lower()
+    if s in ("0", "0.0", "0.00", "0.00x", "x0", "x0.0", "x0.00", "free"):
+        return True
+    return bool(re.match(r"^x?0(?:\.0+)?x?$", s))
+
+
+def is_free_model(model, catalog_credits=None):
+    """免费模型判定（fail-closed：未知或判定失败一律视为非免费）。
+
+    判定顺序：
+    1. 若注入了 _FREE_MODEL_PROVIDER：以它的返回值为准（True 才豁免，False/None 不豁免，
+       异常也不豁免）；返回 False 时不强行兜底，避免主代理注入的精确目录被绕过。
+    2. 未注入钩子时：catalog_credits 显式集合（list/set/tuple 或 {model: credits} 字典）
+       命中、或本地静态目录 wb_catalog 的 credits 为 0，或模型名以 `-free` 结尾时，
+       视为免费候选。
+    """
+    name = str(model or "").strip()
+    if not name:
+        return False
+    if _FREE_MODEL_PROVIDER is not None:
+        try:
+            return bool(_FREE_MODEL_PROVIDER(name))
+        except Exception:
+            return False
+    low = name.lower()
+    try:
+        if isinstance(catalog_credits, dict):
+            for key in (name, low):
+                if key in catalog_credits and _catalog_credits_value(catalog_credits[key]):
+                    return True
+        elif catalog_credits is not None and name in catalog_credits:
+            return True
+    except Exception:
+        pass
+    if low.endswith("-free"):
+        return True
+    for attr in ("STATIC_CN_MODELS", "STATIC_INTL_MODELS"):
+        try:
+            for item in (getattr(wb_catalog, attr, None) or ()):
+                if not isinstance(item, dict):
+                    continue
+                mid = str(item.get("id") or "").strip()
+                if mid and mid.lower() == low and _catalog_credits_value(item.get("credits")):
+                    return True
+        except Exception:
+            pass
+    return False
+
+
+def _intl_daily_chat_disabled_result():
+    """国际版每日网页活跃关闭时的统一拒绝返回结构（不打上游、不写 lastDailyChat）。"""
+    return {"ok": False, "skipped": True, "disabled": True,
+            "error": "国际版每日网页活跃已关闭（上游已停发该福利，已切换为每日签到）"}
+
+
+def _http_error_body_text(exc):
+    """安全读取 HTTPError 响应体（bytes 或 str 均兼容，只读一次）。"""
+    try:
+        raw = exc.read()
+    except Exception:
+        raw = b""
+    if isinstance(raw, bytes):
+        return raw.decode("utf-8", "replace").strip()
+    return str(raw or "").strip()
+
+
+def _redact_auth_text(text, secrets=()):
+    """脱敏错误摘要：抹掉已知 token、Authorization/Bearer 头与长 token 形态串。"""
+    out = str(text or "")
+    for sec in secrets or ():
+        sec_s = str(sec or "")
+        if len(sec_s) >= 4:
+            out = out.replace(sec_s, "***")
+    out = re.sub(r"(?i)(bearer\s+)[A-Za-z0-9._\-~+/=]+", r"\1***", out)
+    out = re.sub(r"(?i)(\"?(?:access_?token|refresh_?token|authorization|id_?token)\"?\s*[:=]\s*\"?)[^\"\s,}]+",
+                 r"\1***", out)
+    return " ".join(out.split())[:600]
+
+
+def _is_confirmed_refresh_revocation(status, obj, body, challenge):
+    """判断刷新失败是否为上游明确凭证吊销（区别于 WAF/代理裸 401）。"""
+    # 14018 / 6004 / 6005 / 11140 / 11102 等业务码不属于 refresh token 吊销
+    biz_code = _extract_error_code(obj) if isinstance(obj, dict) else None
+    if biz_code in (14018, 6004, 6005, 11102, 11140):
+        return False
+    texts = []
+    if challenge:
+        texts.append(str(challenge))
+    if isinstance(obj, dict):
+        err_val = obj.get("error")
+        if isinstance(err_val, dict):
+            for k in ("code", "error", "type", "message"):
+                if err_val.get(k) is not None:
+                    texts.append(str(err_val.get(k)))
+        elif err_val is not None:
+            texts.append(str(err_val))
+        for k in ("error_description", "errorDescription", "msg", "message"):
+            if obj.get(k) is not None:
+                texts.append(str(obj.get(k)))
+    elif body:
+        texts.append(str(body)[:400])
+    for t in texts:
+        low = t.lower()
+        if ("invalid_grant" in low or "refresh_token_revoked" in low
+                or "refresh token revoked" in low or "token has been revoked" in low):
+            return True
+        if "revoked" in low and ("refresh" in low or "token" in low or "grant" in low):
+            return True
+        # OAuth 错误码字符串形式（如 {"error_code": "invalid_grant"}）已在上面覆盖
+    return False
     """True for a credential-shaped 401, not an intermediate proxy page.
 
     A bare 401 from openresty / nginx (an HTML error page) is not evidence
@@ -5227,7 +5897,7 @@ class AccountPool(object):
             "enabled": True,
         })
         self.add(account)
-        if realm == "cn":
+        if realm == "cn" or (realm == "intl" and wb_settings.intl_checkin_enabled(self.dir)):
             try: account.checkin(trigger="account_add")
             except Exception: pass
         with self._lock: self.logins.pop(state, None)
@@ -5276,7 +5946,9 @@ class AccountPool(object):
             "enabled": True,
         })
         self.add(account)
-        if detected_realm == "cn":
+        if detected_realm == "cn" or (
+                detected_realm == "intl"
+                and wb_settings.intl_checkin_enabled(getattr(self, "dir", "") or "")):
             try: account.checkin(trigger="account_import")
             except Exception: pass
         return account
@@ -5461,7 +6133,9 @@ EXPORT_VERSION = 1
 # exported for inspection but never trusted on import: a stale cooldown or a
 # disabled flag from another machine would silently cripple the target pool.
 VOLATILE_FIELDS = ("cooldownUntil", "lastError", "credits", "lastCheckin",
-                   "lastDailyChat", "lastActivityReport", "modelCaps", "tier")
+                   "lastDailyChat", "lastActivityReport", "modelCaps", "tier",
+                   "refreshRevoked", "lastAuthError", "lastAuthErrorAt",
+                   "balanceUntil")
 
 # The subset of VOLATILE_FIELDS that must not round-trip through the local
 # credential file at all: they are not trusted on load and not written by save(),

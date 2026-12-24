@@ -3089,3 +3089,130 @@ class PanelSessions(object):
     def revoke_all(self):
         with self._lock:
             self._tokens.clear()
+
+
+# --- 国际版签到 / 网页活跃开关与签到防风控参数（子代理 C 追加，勿并入上方函数体） ---
+INTL_CHECKIN_ENABLED_KEY = "intl_checkin_enabled"
+INTL_DAILY_CHAT_ENABLED_KEY = "intl_daily_chat_enabled"
+CHECKIN_DELAY_MIN_KEY = "checkin_delay_min"
+CHECKIN_DELAY_MAX_KEY = "checkin_delay_max"
+CHECKIN_DELAY_MIN_DEFAULT = 3.0
+CHECKIN_DELAY_MAX_DEFAULT = 8.0
+CHECKIN_DELAY_SECONDS_MAX = 60.0
+CHECKIN_JITTER_MINUTES_KEY = "checkin_jitter_minutes"
+CHECKIN_JITTER_MINUTES_DEFAULT = 0
+CHECKIN_JITTER_MINUTES_MAX = 120
+
+
+def _intl_bool_setting(accounts_dir, key, default):
+    """读取布尔开关：仅认显式 True / False，读盘异常回退 default。"""
+    try:
+        value = load(accounts_dir).get(key)
+    except Exception:
+        return bool(default)
+    if isinstance(value, bool):
+        return value
+    return bool(default)
+
+
+def _intl_set_bool_setting(accounts_dir, key, value):
+    """规范化布尔值并落盘，返回保存后的值；写盘失败不抛出，返回规范化后的值。"""
+    if isinstance(value, str):
+        normalized = value.strip().lower() not in ("0", "false", "no", "off", "")
+    else:
+        normalized = bool(value)
+    try:
+        with _lock:
+            data = load(accounts_dir)
+            data[key] = normalized
+            save(accounts_dir, data)
+    except Exception:
+        pass
+    return normalized
+
+
+def intl_checkin_enabled(accounts_dir):
+    """国际版自动每日签到开关：默认 True，仅当显式为 False 时关闭。"""
+    return _intl_bool_setting(accounts_dir, INTL_CHECKIN_ENABLED_KEY, True)
+
+
+def set_intl_checkin_enabled(accounts_dir, value):
+    """设置国际版自动每日签到开关并持久化，返回保存后的布尔值。"""
+    return _intl_set_bool_setting(accounts_dir, INTL_CHECKIN_ENABLED_KEY, value)
+
+
+def intl_daily_chat_enabled(accounts_dir):
+    """国际版每日网页活跃总开关：上游已停发该福利，默认 False，仅显式 True 开启。"""
+    return _intl_bool_setting(accounts_dir, INTL_DAILY_CHAT_ENABLED_KEY, False)
+
+
+def set_intl_daily_chat_enabled(accounts_dir, value):
+    """设置国际版每日网页活跃总开关并持久化，返回保存后的布尔值。"""
+    return _intl_set_bool_setting(accounts_dir, INTL_DAILY_CHAT_ENABLED_KEY, value)
+
+
+def _checkin_delay_bounds(data):
+    def _num(key, fallback):
+        try:
+            value = float(data.get(key, fallback))
+        except (TypeError, ValueError):
+            return fallback
+        if value != value or value in (float("inf"), float("-inf")):
+            return fallback
+        return max(0.0, min(CHECKIN_DELAY_SECONDS_MAX, value))
+
+    min_s = _num(CHECKIN_DELAY_MIN_KEY, CHECKIN_DELAY_MIN_DEFAULT)
+    max_s = _num(CHECKIN_DELAY_MAX_KEY, CHECKIN_DELAY_MAX_DEFAULT)
+    if min_s > max_s:
+        min_s, max_s = max_s, min_s
+    return (min_s, max_s)
+
+
+def checkin_delay_range(accounts_dir):
+    """相邻两次签到尝试之间的随机延时区间（秒），默认 (3.0, 8.0)，夹取 0~60。"""
+    try:
+        data = load(accounts_dir)
+    except Exception:
+        return (CHECKIN_DELAY_MIN_DEFAULT, CHECKIN_DELAY_MAX_DEFAULT)
+    return _checkin_delay_bounds(data)
+
+
+def set_checkin_delay_range(accounts_dir, min_s, max_s):
+    """设置签到随机延时区间并持久化，返回规范化后的 (min_s, max_s)。"""
+    bounds = _checkin_delay_bounds({CHECKIN_DELAY_MIN_KEY: min_s,
+                                    CHECKIN_DELAY_MAX_KEY: max_s})
+    try:
+        with _lock:
+            data = load(accounts_dir)
+            data[CHECKIN_DELAY_MIN_KEY], data[CHECKIN_DELAY_MAX_KEY] = bounds
+            save(accounts_dir, data)
+    except Exception:
+        pass
+    return bounds
+
+
+def checkin_jitter_minutes(accounts_dir):
+    """整点签到随机错峰窗口分钟数：默认 0（不偏移），范围 0~120。"""
+    try:
+        raw = load(accounts_dir).get(CHECKIN_JITTER_MINUTES_KEY,
+                                     CHECKIN_JITTER_MINUTES_DEFAULT)
+        value = int(raw)
+    except Exception:
+        return CHECKIN_JITTER_MINUTES_DEFAULT
+    return max(0, min(CHECKIN_JITTER_MINUTES_MAX, value))
+
+
+def set_checkin_jitter_minutes(accounts_dir, value):
+    """设置整点签到随机错峰窗口分钟数并持久化，返回保存后的值（0~120）。"""
+    try:
+        normalized = max(0, min(CHECKIN_JITTER_MINUTES_MAX, int(value)))
+    except (TypeError, ValueError):
+        normalized = CHECKIN_JITTER_MINUTES_DEFAULT
+    try:
+        with _lock:
+            data = load(accounts_dir)
+            data[CHECKIN_JITTER_MINUTES_KEY] = normalized
+            save(accounts_dir, data)
+    except Exception:
+        pass
+    return normalized
