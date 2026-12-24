@@ -2846,6 +2846,15 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     '国际': 'Global',
     '国内': 'China',
     "Mihomo 代理": "Mihomo proxy",
+    "国际版签到与防风控": "Intl check-in & anti-risk",
+    "国际版每日签到自 2026-12-10 起开放（Free 25 积分/天）；网页活跃默认关闭。批量签到会随机打散账号并加入相邻随机延时，整点排程可按错峰窗口随机延迟。":
+      "Intl daily check-in opened on 2026-12-10 (Free 25 credits/day); web activity is off by default. Batch check-ins shuffle accounts with random delays between adjacent attempts, and hourly runs can apply a jitter window.",
+    "国际版自动签到": "Intl auto check-in",
+    "国际版每日网页活跃": "Intl daily web activity",
+    "签到延时最小（秒）": "Check-in delay min (s)",
+    "签到延时最大（秒）": "Check-in delay max (s)",
+    "整点错峰（分钟）": "Hourly jitter (min)",
+    "保存签到设置": "Save check-in settings",
     "独立 mihomo 服务管理：实时导入节点、测速，为选中节点开启固定监听端口并同步为标准代理槽。": "Standalone mihomo service management: import nodes live, test latency, open fixed listener ports for selected nodes and sync them as standard proxy slots.",
     "运行状态": "Status",
     "mihomo 作为独立 Docker 服务运行，订阅在其配置中维护；网关通过 REST API 实时读取节点并为其开启监听端口供代理槽绑定。": "mihomo runs as a standalone Docker service and keeps subscriptions in its own config; the gateway reads nodes live via its REST API and opens listener ports for proxy slots.",
@@ -3595,6 +3604,15 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     "备用": "備用",
     "下次": "下次",
     "Mihomo 代理": "Mihomo 代理",
+    "国际版签到与防风控": "國際版簽到與防風控",
+    "国际版每日签到自 2026-12-10 起开放（Free 25 积分/天）；网页活跃默认关闭。批量签到会随机打散账号并加入相邻随机延时，整点排程可按错峰窗口随机延迟。":
+      "國際版每日簽到自 2026-12-10 起開放（Free 25 積分/天）；網頁活躍預設關閉。批次簽到會隨機打散帳號並加入相鄰隨機延時，整點排程可按錯峰視窗隨機延遲。",
+    "国际版自动签到": "國際版自動簽到",
+    "国际版每日网页活跃": "國際版每日網頁活躍",
+    "签到延时最小（秒）": "簽到延時最小（秒）",
+    "签到延时最大（秒）": "簽到延時最大（秒）",
+    "整点错峰（分钟）": "整點錯峰（分鐘）",
+    "保存签到设置": "儲存簽到設定",
     "独立 mihomo 服务与账号代理管理：实时导入 mihomo 订阅节点、测速，并把每个账号分配到任意节点。": "獨立 mihomo 服務與帳號代理管理：即時匯入 mihomo 訂閱節點、測速，並把每個帳號分配到任意節點。",
     "运行状态": "執行狀態",
     "mihomo 作为独立 Docker 服务运行，订阅在其配置中维护；网关通过 REST API 实时读取节点并生成账号出口。": "mihomo 作為獨立 Docker 服務執行，訂閱在其設定中維護；閘道透過 REST API 即時讀取節點並產生帳號出口。",
@@ -5680,6 +5698,45 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
             <button onclick="saveIdentityVersions(this)">保存版本号</button>
             <span style="font-size:12px;color:var(--warn)">保存后立即生效；输入框留空表示恢复默认</span>
           </div>
+        </div>
+      </section>
+
+      <section>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">国际版签到与防风控</h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              国际版每日签到自 2026-12-10 起开放（Free 25 积分/天）；网页活跃默认关闭。批量签到会随机打散账号并加入相邻随机延时，整点排程可按错峰窗口随机延迟。
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <label class="switch">
+            <input id="setIntlCheckinEnabled" type="checkbox">
+            <span class="switch-track"></span>
+            <span>国际版自动签到</span>
+          </label>
+          <label class="switch">
+            <input id="setIntlDailyChatEnabled" type="checkbox">
+            <span class="switch-track"></span>
+            <span>国际版每日网页活跃</span>
+          </label>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px">
+          <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+            签到延时最小（秒）
+            <input id="setCheckinDelayMin" type="number" min="0" max="60" step="0.5" style="width:80px">
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+            签到延时最大（秒）
+            <input id="setCheckinDelayMax" type="number" min="0" max="60" step="0.5" style="width:80px">
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+            整点错峰（分钟）
+            <input id="setCheckinJitter" type="number" min="0" max="120" step="1" style="width:80px">
+          </label>
+          <button class="primary" onclick="saveCheckinAntiRisk(this)">保存签到设置</button>
+          <span id="setCheckinAntiRiskSaveState" style="font-size:12px;color:var(--dim)"></span>
         </div>
       </section>
 
@@ -12321,6 +12378,18 @@ async function loadSettings(showToast){
           ? 'var(--dim)' : 'var(--accent2)';
       }
       const dailyWeb = data.daily_chat_web !== false;
+      const intlCheckinOn = data.intl_checkin_enabled !== false;
+      const intlCheckinEl = document.getElementById('setIntlCheckinEnabled');
+      if(intlCheckinEl) intlCheckinEl.checked = intlCheckinOn;
+      const intlDailyOn = data.intl_daily_chat_enabled === true;
+      const intlDailyEl = document.getElementById('setIntlDailyChatEnabled');
+      if(intlDailyEl) intlDailyEl.checked = intlDailyOn;
+      const delayMinEl = document.getElementById('setCheckinDelayMin');
+      const delayMaxEl = document.getElementById('setCheckinDelayMax');
+      const jitterEl = document.getElementById('setCheckinJitter');
+      if(delayMinEl) delayMinEl.value = String(Number(data.checkin_delay_min != null ? data.checkin_delay_min : 3));
+      if(delayMaxEl) delayMaxEl.value = String(Number(data.checkin_delay_max != null ? data.checkin_delay_max : 8));
+      if(jitterEl) jitterEl.value = String(Number(data.checkin_jitter_minutes != null ? data.checkin_jitter_minutes : 0));
       const dailyWebInput = document.getElementById('setDailyChatWeb');
       if(dailyWebInput) dailyWebInput.checked = dailyWeb;
       const dailyWebState = document.getElementById('setDailyChatWebState');
@@ -13559,6 +13628,38 @@ async function resetDailyChatModels(){
 }
 function resetDailyChatTimes(){
   renderDailyChatTimes([]);
+}
+
+async function saveCheckinAntiRisk(btn){
+  const intlEl = document.getElementById('setIntlCheckinEnabled');
+  const dailyEl = document.getElementById('setIntlDailyChatEnabled');
+  const minEl = document.getElementById('setCheckinDelayMin');
+  const maxEl = document.getElementById('setCheckinDelayMax');
+  const jitterEl = document.getElementById('setCheckinJitter');
+  const payload = {
+    intl_checkin_enabled: !!(intlEl && intlEl.checked),
+    intl_daily_chat_enabled: !!(dailyEl && dailyEl.checked),
+    checkin_delay_min: Number((minEl && minEl.value) || 0),
+    checkin_delay_max: Number((maxEl && maxEl.value) || 0),
+    checkin_jitter_minutes: Number((jitterEl && jitterEl.value) || 0)
+  };
+  if(payload.checkin_delay_min > payload.checkin_delay_max){
+    toast('签到延时最小值不能大于最大值', 'bad');
+    return;
+  }
+  if(btn) btn.disabled = true;
+  const state = document.getElementById('setCheckinAntiRiskSaveState');
+  try {
+    await postJSON('/settings/save', payload);
+    if(state){ state.textContent = '已保存'; state.style.color = 'var(--accent2)'; }
+    toast('签到设置已保存', 'ok');
+    loadSettings();
+  } catch(e) {
+    if(state){ state.textContent = ''; }
+    toast('保存失败: ' + e.message, 'bad');
+  } finally {
+    if(btn) btn.disabled = false;
+  }
 }
 
 async function saveDailyChatModule(btn){

@@ -2126,6 +2126,11 @@ class Account(object):
                 headers["X-No-Enterprise-Id"] = "1"
             if self.realm == "cn":
                 headers["X-Product"] = "SaaS"
+            # 官方桌面端 5.11.3+ 的 X-Client-* 三头，billing 端点同样携带。
+            try:
+                headers.update(wb_identity.desktop_client_headers(self.realm))
+            except Exception:
+                pass
             # 官方 CLI 全包没有设备 token 逻辑，CLI 身份一律不发。
             device_token = self._device_token() if not self.is_cli_identity() else ""
             if device_token:
@@ -2994,7 +2999,14 @@ class Account(object):
         """每日活跃对话的实际流程；返回形状见 daily_chat。"""
         if self.realm != "intl" or not self._intl_daily_chat_enabled():
             return _intl_daily_chat_disabled_result()
-        import wb_proxy
+        import sys as _sys
+        main = _sys.modules.get("__main__")
+        if main is not None and hasattr(main, "build_upstream_body"):
+            wb_proxy = main
+        else:
+            wb_proxy = _sys.modules.get("wb_proxy")
+            if wb_proxy is None:
+                import wb_proxy as wb_proxy
         url = self.chat_base_url() + wb_proxy.CHAT_PATH
         model = self.daily_chat_model()
         headers = self.headers("chat", model=model)

@@ -89,6 +89,11 @@ import wb_modelsdev
 import wb_probes
 import wb_updates
 import wb_update_request
+# 作为主模块运行时（python wb_proxy.py / python -m wb_proxy）把自身登记成
+# wb_proxy，避免 wb_accounts / wb_window_probe 里的 `import wb_proxy` 再加载
+# 一份副本（副本的 LOG_STORE / 全局状态都是另一份）。
+if __name__ == "__main__":
+    sys.modules.setdefault("wb_proxy", sys.modules[__name__])
 IS_WINDOWS = os.name == "nt"
 
 # ---- 一键配置客户端（wb_agents）的可用性判定（issue #246）----
@@ -6359,18 +6364,106 @@ def _both(tasks_fn, summary_fn, account):
 
 
 
+PROXY_DISCOVER_HOST = (os.environ.get("WB_PROXY_DISCOVER_HOST")
+                       or wb_mihomo.slot_proxy_host())
+
+
+def _proxy_port_range():
+    raw = os.environ.get("WB_PROXY_DISCOVER_PORTS") or "17901-17910"
+    if "-" in raw:
+        lo, _, hi = raw.partition("-")
+        if lo.strip().isdigit() and hi.strip().isdigit():
+            return range(int(lo), int(hi) + 1)
+    if raw.strip().isdigit():
+        return [int(raw)]
+    return range(17901, 17911)
+
+
+def probe_proxy_exit(proxy_url, timeout=12):
+    """Return (exit_ip, error) for one proxy URL."""
+    try:
+        opener = wb_accounts.opener_for_proxy(proxy_url)
+        if opener is None:
+            return "", "empty proxy url"
+        req = urllib.request.Request("https://api.ipify.org", method="GET")
+        with opener.open(req, timeout=timeout) as resp:
+            return resp.read().decode("utf-8", "replace").strip(), ""
+    except Exception as exc:
+        return "", str(exc)[:160]
+
+
+def probe_proxy_intel(proxy_url, timeout=12):
+    """Probe one proxy: its exit IP, and where and what that exit is."""
+    started = time.time()
+    exit_ip, error = probe_proxy_exit(proxy_url, timeout=timeout)
+    latency_ms = int((time.time() - started) * 1000)
+    intel = wb_ipintel.lookup(exit_ip) if exit_ip else wb_ipintel.empty()
+    intel_ok = any(str(intel.get(field) or "").strip() for field in wb_ipintel.FIELDS)
+    return {
+        "ok": not error,
+        "exit_ip": exit_ip,
+        "latency_ms": latency_ms,
+        "error": error,
+        "intel_ok": intel_ok,
+        "country": intel["country"],
+        "country_code": intel["country_code"],
+        "ip_type": intel["ip_type"],
+        "isp": intel["isp"],
+        "asn": intel["asn"],
+    }
+
+
+def discover_proxy_slots():
+    """Probe the configured mihomo host/ports and report reachable exits."""
+    out = []
+    host = os.environ.get("WB_PROXY_DISCOVER_HOST") or PROXY_DISCOVER_HOST
+    for port in _proxy_port_range():
+        url = "http://%s:%d" % (host, port)
+        probe = probe_proxy_intel(url)
+        probe["url"] = url
+        probe["reachable"] = probe["ok"]
+        out.append(probe)
+    return out
+
+
+def slot_label(entry):
+    """What to call a slot: the operator's name, else its exit, else its id."""
+    name = str((entry or {}).get("name") or "").strip()
+    if name:
+        return name
+    auto = wb_ipintel.slot_name(entry.get("country"), entry.get("ip_type"))
+    return auto or str((entry or {}).get("id") or "")
+
+
+def proxy_slots_view():
+    """Proxy slots plus how many enabled accounts are bound to each."""
+    counts = {}
+    if POOL:
+        for account in POOL.accounts:
+            slot_id = getattr(account, "proxy_slot", "")
+            if slot_id and account.enabled:
+                counts[slot_id] = counts.get(slot_id, 0) + 1
+    out = []
+    for entry in wb_settings.proxy_slots(ACCOUNTS_DIR):
+        item = dict(entry)
+        item["bound"] = counts.get(entry["id"], 0)
+        item["label"] = slot_label(entry)
+        out.append(item)
+    return out
+
+
 def mihomo_status_view():
     """Panel view of the standalone mihomo manager (see wb_mihomo.Manager.view)."""
     if MIHOMO is None:
         return {
-            "enabled": False, "running": False, "api_ok": False,
+            "enabled": False, "running": False, "api_ok": False, "ok": False,
             "version": "", "service": {"url": wb_mihomo.api_url()},
-            "providers": [], "nodes": [], "assignments": {},
-            "accounts": [], "port_base": wb_mihomo.PORT_BASE_DEFAULT,
+            "providers": [], "nodes": [], "ports": [], "enabled_nodes": [],
+            "port_base": wb_mihomo.PORT_BASE_DEFAULT,
             "port_count": wb_mihomo.PORT_COUNT_DEFAULT,
             "api_port": wb_mihomo.API_PORT_DEFAULT,
             "api_url": wb_mihomo.api_url(),
-            "log_path": "", "config_path": "",
+            "log_path": "", "config_path": "", "base_config_path": "",
         }
     return MIHOMO.view(POOL)
 
@@ -10073,6 +10166,35 @@ def _usage_cache_maybe_save(kind, offset):
 
 
 def runtime_settings_view():
+    """Current panel-visible settings; corrupt settings.json is reported, not overwritten."""
+    try:
+        return _runtime_settings_view_build()
+    except wb_settings.SettingsCorrupt as exc:
+        err = wb_settings.settings_load_error(ACCOUNTS_DIR)
+        if not err:
+            err = {"path": wb_settings.settings_path(ACCOUNTS_DIR),
+                   "error": str(exc), "backup": ""}
+        return {
+            "settings_parse_error": err,
+            "panel_password_is_default": False,
+            "api_key_set": bool(API_KEY),
+            "api_key_set_by_panel": API_KEY_FILE_SET,
+            "api_key_masked": "",
+            "auth_required": auth_required(),
+            "api_keys": [],
+            "deleted_api_keys": [],
+            "limits": {},
+            "identity": {},
+            "schedule": {},
+            "intl_checkin_enabled": True,
+            "intl_daily_chat_enabled": False,
+            "checkin_delay_min": wb_settings.CHECKIN_DELAY_MIN_DEFAULT,
+            "checkin_delay_max": wb_settings.CHECKIN_DELAY_MAX_DEFAULT,
+            "checkin_jitter_minutes": wb_settings.CHECKIN_JITTER_MINUTES_DEFAULT,
+        }
+
+
+def _runtime_settings_view_build():
     """Current panel-visible settings (never returns the password or the key)."""
     key = API_KEY or ""
     if len(key) > 8:
@@ -10193,6 +10315,13 @@ def runtime_settings_view():
         "accounts_collapsed": wb_settings.accounts_collapsed(ACCOUNTS_DIR),
         "accounts_separate_tab": wb_settings.accounts_separate_tab(ACCOUNTS_DIR),
         "key_before_hidden": wb_settings.key_before_hidden(ACCOUNTS_DIR),
+        # 国际版签到/网页活跃开关与签到防风控参数
+        "intl_checkin_enabled": wb_settings.intl_checkin_enabled(ACCOUNTS_DIR),
+        "intl_daily_chat_enabled": wb_settings.intl_daily_chat_enabled(ACCOUNTS_DIR),
+        "checkin_delay_min": wb_settings.checkin_delay_range(ACCOUNTS_DIR)[0],
+        "checkin_delay_max": wb_settings.checkin_delay_range(ACCOUNTS_DIR)[1],
+        "checkin_jitter_minutes": wb_settings.checkin_jitter_minutes(ACCOUNTS_DIR),
+        "settings_parse_error": wb_settings.settings_load_error(ACCOUNTS_DIR),
         "hidden_pages": wb_settings.hidden_pages(ACCOUNTS_DIR),
         "update_check_enabled": wb_settings.update_check_enabled(ACCOUNTS_DIR),
         "keep_backups": wb_settings.keep_backups(ACCOUNTS_DIR),
@@ -11183,6 +11312,11 @@ def remote_config_headers(account, realm, ua=None):
     # glm-5.2-aicc / glm-5.3-flashx / kimi-k3-2 / minimax-m3-pay。
     if getattr(account, "is_api_key", False):
         headers["X-API-Key"] = account.access_token
+    # 与桌面端 billing 头同口径补 X-Client-* 三头（5.11.3+ 官方出站携带）。
+    try:
+        headers.update(wb_identity.desktop_client_headers(realm))
+    except Exception:
+        pass
     return headers
 
 
@@ -15109,6 +15243,22 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
                     except Exception:
                         detail = ""
                     reset_at = parse_rate_limit_reset(detail)
+                    # 429 + 业务码 14018（积分耗尽）优先分流到余额保护停泊，
+                    # 不能当普通限流只冷却 60s，更不能误标凭证失效。
+                    if wb_accounts.is_balance_exhausted_error(429, None, detail):
+                        until = account.note_balance_cooled(
+                            "HTTP 429 (credits exhausted)", detail=detail, model=model)
+                        if model and account.model_is_free(model):
+                            # 免费模型仍可能在上游 0 余额时回 14018：只停泊这个模型。
+                            account.note_error(
+                                "HTTP 429 (credits exhausted)",
+                                model=model, until=until, detail=detail)
+                        log("account %s credits exhausted (429/14018), parked until 04:00"
+                            % account.uid[:8])
+                        if session_key and POOL:
+                            POOL.affinity.demote(session_key, account.uid)
+                        last_error = exc
+                        continue
                     if rate_limit_is_account_level(detail, reset_at):
                         wait = account.note_soft_rate("HTTP 429 (account soft rate)")
                         log("account %s soft-rate limited (%r), cooling %.0fs (streak %d)"
@@ -15243,7 +15393,9 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
                         detail = read_http_error(exc, 400).decode("utf-8", "replace")
                     except Exception:
                         detail = ""
-                    account.note_balance_cooled(detail or "HTTP 402 (insufficient credits)")
+                    account.note_balance_cooled(
+                        detail or "HTTP 402 (insufficient credits)",
+                        detail=detail or None, model=model)
                     log("account %s out of credits (402), parked until 04:00"
                         % account.uid[:8])
                     if session_key and POOL:
@@ -19205,6 +19357,8 @@ class Handler(BaseHTTPRequestHandler):
         # the same management state plus resolved project-local file paths.
         if path.startswith("/pricing"):
             return True
+        if path.startswith("/proxy"):
+            return True
         if path.startswith("/agents"):
             return True
         return False
@@ -19331,6 +19485,18 @@ class Handler(BaseHTTPRequestHandler):
                     401, "panel password required", "invalid_request_error"
                 )
             return self._json(200, mihomo_status_view())
+        if path == "/proxy/slots":
+            if not self._panel_ok():
+                return self._error(
+                    401, "panel password required", "invalid_request_error"
+                )
+            return self._json(200, {"slots": proxy_slots_view()})
+        if path == "/proxy/discover":
+            if not self._panel_ok():
+                return self._error(
+                    401, "panel password required", "invalid_request_error"
+                )
+            return self._json(200, {"candidates": discover_proxy_slots()})
         if path == "/mihomo/logs":
             if not self._panel_ok():
                 return self._error(
@@ -19367,6 +19533,9 @@ class Handler(BaseHTTPRequestHandler):
         }
         if not crypto_ok:
             info["crypto_error"] = crypto_reason
+        settings_err = wb_settings.settings_load_error(ACCOUNTS_DIR)
+        if settings_err:
+            info["settings_parse_error"] = settings_err
         # Whether a key exists is not a secret; its value never leaves the
         # process, and the settings endpoint only reports a masked form.
         info["api_key_set"] = bool(API_KEY)
@@ -19425,6 +19594,7 @@ class Handler(BaseHTTPRequestHandler):
         # are actually servable (issue #667).
         info.update(pool_readiness())
         info["api_key_required"] = auth_required()
+        info["settings_parse_error"] = wb_settings.settings_load_error(ACCOUNTS_DIR)
         if self._key_ok():
             info.update({
                 "uid": rep.uid if rep else None,
@@ -20066,10 +20236,25 @@ class Handler(BaseHTTPRequestHandler):
             "/v1/messages/count_tokens", "/messages/count_tokens",
         )
     def _handle_settings_save(self):
-        """Persist panel-managed settings from the web settings tab."""
+        """Persist panel-managed settings; refuse overwriting corrupt settings.json."""
         payload = self._payload_or_error()
         if payload is None:
             return
+        settings_err = wb_settings.settings_load_error(ACCOUNTS_DIR)
+        if settings_err:
+            return self._error(
+                409,
+                "settings.json 解析失败 (%s)，已拒绝覆盖原文件；损坏备份位于 %s"
+                % (settings_err["error"], settings_err["backup"] or settings_err["path"]),
+                "settings_corrupt",
+            )
+        try:
+            return Handler._apply_settings_save(self, payload)
+        except wb_settings.SettingsCorrupt as exc:
+            return self._error(409, str(exc), "settings_corrupt")
+
+    def _apply_settings_save(self, payload):
+        """Persist panel-managed settings from the web settings tab."""
         reply = {}
         if "api_keys" in payload:
             raw = payload.get("api_keys")
@@ -20418,8 +20603,8 @@ class Handler(BaseHTTPRequestHandler):
             password = payload.get("panel_password") or ""
             try:
                 valid = wb_settings.verify_panel_password(ACCOUNTS_DIR, password)
-            except wb_settings.PanelPasswordCryptoError as exc:
-                log("panel      : crypto failure verifying password: %s" % exc)
+            except (wb_settings.PanelPasswordCryptoError, wb_settings.SettingsCorrupt) as exc:
+                log("panel      : failed verifying password: %s" % exc)
                 return self._error(500, str(exc), "server_error")
             if not valid:
                 return self._error(401, "invalid panel password",
@@ -20770,6 +20955,60 @@ class Handler(BaseHTTPRequestHandler):
             wb_settings.set_quota_scan_models(ACCOUNTS_DIR, raw_models)
             reply["quota_scan_models_saved"] = len(
                 wb_settings.quota_scan_models(ACCOUNTS_DIR))
+        # ---- 国际版签到 / 网页活跃开关与签到防风控参数 ----
+        if "intl_checkin_enabled" in payload:
+            raw = payload.get("intl_checkin_enabled")
+            if not isinstance(raw, bool):
+                return self._error(400, "intl_checkin_enabled must be true or false",
+                                   "invalid_request_error")
+            wb_settings.set_intl_checkin_enabled(ACCOUNTS_DIR, raw)
+            reply["intl_checkin_enabled"] = raw
+        if "intl_daily_chat_enabled" in payload:
+            raw = payload.get("intl_daily_chat_enabled")
+            if not isinstance(raw, bool):
+                return self._error(400, "intl_daily_chat_enabled must be true or false",
+                                   "invalid_request_error")
+            wb_settings.set_intl_daily_chat_enabled(ACCOUNTS_DIR, raw)
+            reply["intl_daily_chat_enabled"] = raw
+        if "checkin_delay_min" in payload or "checkin_delay_max" in payload:
+            cur_lo, cur_hi = wb_settings.checkin_delay_range(ACCOUNTS_DIR)
+            raw_min = payload.get("checkin_delay_min", cur_lo)
+            raw_max = payload.get("checkin_delay_max", cur_hi)
+            bounds = []
+            for value in (raw_min, raw_max):
+                if isinstance(value, bool):
+                    return self._error(400, "checkin_delay must be numeric seconds",
+                                       "invalid_request_error")
+                try:
+                    number = float(value)
+                except (TypeError, ValueError):
+                    return self._error(400, "checkin_delay must be numeric seconds",
+                                       "invalid_request_error")
+                if (number != number or number < 0 or number > 60):
+                    return self._error(400, "checkin_delay must be between 0 and 60 seconds",
+                                       "invalid_request_error")
+                bounds.append(number)
+            if bounds[0] > bounds[1]:
+                return self._error(400, "checkin_delay_min must be <= checkin_delay_max",
+                                   "invalid_request_error")
+            saved_bounds = wb_settings.set_checkin_delay_range(
+                ACCOUNTS_DIR, bounds[0], bounds[1])
+            reply["checkin_delay_min"], reply["checkin_delay_max"] = saved_bounds
+        if "checkin_jitter_minutes" in payload:
+            raw = payload.get("checkin_jitter_minutes")
+            if isinstance(raw, bool):
+                return self._error(400, "checkin_jitter_minutes must be an integer 0-120",
+                                   "invalid_request_error")
+            try:
+                jitter = int(raw)
+            except (TypeError, ValueError):
+                return self._error(400, "checkin_jitter_minutes must be an integer 0-120",
+                                   "invalid_request_error")
+            if jitter < 0 or jitter > 120:
+                return self._error(400, "checkin_jitter_minutes must be between 0 and 120",
+                                   "invalid_request_error")
+            reply["checkin_jitter_minutes"] = wb_settings.set_checkin_jitter_minutes(
+                ACCOUNTS_DIR, jitter)
         new_key = payload.get("api_key")
         if new_key is not None:
             new_key = str(new_key).strip()
@@ -20790,30 +21029,23 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(200, reply)
 
     def _handle_mihomo(self, path, payload):
-        """Standalone mihomo account proxy management (panel-authenticated)."""
+        """Standalone mihomo listener management (panel-authenticated).
+
+        mihomo no longer binds accounts to nodes: each selected node gets an
+        HTTP listener port, and accounts bind proxy slots. Saving listeners
+        therefore never rewrites account proxies.
+        """
         if MIHOMO is None:
             return self._error(503, "mihomo manager not ready")
         if path == "/mihomo/save":
             ok, err = MIHOMO.save_settings(payload)
             if not ok:
                 return self._error(400, err, "invalid_request_error")
-            if POOL:
-                POOL.apply_mihomo_proxies()
             return self._json(200, mihomo_status_view())
         if path == "/mihomo/assign":
-            if isinstance(payload.get("assignments"), dict):
-                mapping = payload.get("assignments")
-            elif "uid" in payload:
-                mapping = {payload.get("uid"): payload.get("node") or ""}
-            else:
-                return self._error(
-                    400, "assignments or uid required", "invalid_request_error")
-            ok, err = MIHOMO.assign(mapping)
-            if not ok:
-                return self._error(400, err, "invalid_request_error")
-            if POOL:
-                POOL.apply_mihomo_proxies()
-            return self._json(200, mihomo_status_view())
+            # 旧账号直绑节点接口已移除：账号出口统一走代理槽。
+            return self._error(410, "mihomo/assign has been removed; bind proxy slots instead",
+                               "invalid_request_error")
         if path == "/mihomo/test":
             node = payload.get("node")
             if node is not None and not isinstance(node, str):
@@ -20828,9 +21060,117 @@ class Handler(BaseHTTPRequestHandler):
             ok, err = MIHOMO.reload_from_state()
             if not ok:
                 return self._error(400, err, "invalid_request_error")
-            if POOL:
-                POOL.apply_mihomo_proxies()
             return self._json(200, mihomo_status_view())
+        return self._error(404, "not found", "invalid_request_error")
+
+    def _handle_proxy_slots(self, path, payload):
+        """Proxy-slot management (panel-authenticated)."""
+        if path in ("/proxy/slots", "/proxy/slots/save"):
+            if path == "/proxy/slots/save":
+                raw = payload.get("slots")
+                if not isinstance(raw, list):
+                    return self._error(400, "slots must be a list", "invalid_request_error")
+                cleaned = []
+                for item in raw:
+                    if not isinstance(item, dict):
+                        continue
+                    entry = wb_settings._clean_slot_entry(item)
+                    if entry is not None:
+                        cleaned.append(entry)
+                try:
+                    saved = wb_settings.set_proxy_slots(ACCOUNTS_DIR, cleaned)
+                except wb_settings.SettingsCorrupt as exc:
+                    return self._error(409, str(exc), "settings_corrupt")
+                if POOL:
+                    dropped = wb_settings.drop_missing_bindings(POOL, saved)
+                    POOL.apply_proxy_slots(saved)
+                    if dropped:
+                        log("proxy slots: unbound %d account(s) from removed slots"
+                            % dropped)
+                log("proxy slots saved: %d slot(s)" % len(saved))
+            return self._json(200, {"slots": proxy_slots_view()})
+        if path == "/proxy/slots/test":
+            slot_id = str(payload.get("id") or "").strip()
+            slot = wb_settings.find_proxy_slot(ACCOUNTS_DIR, slot_id)
+            if slot is None:
+                return self._error(404, "no such proxy slot")
+            probe = probe_proxy_intel(slot["url"])
+            reply = dict(probe)
+            reply["id"] = slot_id
+            reply["slot"] = None
+            if probe["ok"]:
+                updated_fields = {"ip": probe["exit_ip"], "probed_at": int(time.time())}
+                if probe.get("intel_ok"):
+                    updated_fields.update({
+                        "country": probe["country"],
+                        "country_code": probe["country_code"],
+                        "ip_type": probe["ip_type"],
+                        "isp": probe["isp"],
+                        "asn": probe["asn"],
+                    })
+                else:
+                    log("proxy slots: %s probed %s but the geo lookup returned "
+                        "nothing; keeping the exit info already stored"
+                        % (slot_id, probe["exit_ip"] or "-"))
+                try:
+                    updated = wb_settings.update_proxy_slot(
+                        ACCOUNTS_DIR, slot_id, updated_fields)
+                except wb_settings.SettingsCorrupt as exc:
+                    return self._error(409, str(exc), "settings_corrupt")
+                reply["slot"] = updated
+                reply["name"] = (updated or {}).get("name", "")
+            return self._json(200, reply)
+        if path == "/proxy/slots/import-mihomo":
+            provided = payload.get("ports")
+            port_rows = []
+            if isinstance(provided, list):
+                for item in provided:
+                    if isinstance(item, dict) and item.get("url"):
+                        url = wb_settings.normalize_proxy_url(item.get("url"))
+                        if url:
+                            port_rows.append({"url": url,
+                                              "name": str(item.get("name") or "").strip()})
+                        continue
+                    raw_port = item.get("port") if isinstance(item, dict) else item
+                    try:
+                        port = int(raw_port)
+                    except (TypeError, ValueError):
+                        continue
+                    if not 1 <= port <= 65535:
+                        continue
+                    port_rows.append({
+                        "url": wb_settings.normalize_proxy_url(wb_mihomo.slot_proxy_url(port)),
+                        "name": (str(item.get("name") or "").strip()
+                                 if isinstance(item, dict) else ""),
+                    })
+            else:
+                for row in wb_mihomo.slot_port_urls(ACCOUNTS_DIR):
+                    url = wb_settings.normalize_proxy_url(row.get("url"))
+                    if url:
+                        port_rows.append({"url": url,
+                                          "name": str(row.get("name") or "").strip()})
+            existing = wb_settings.proxy_slots(ACCOUNTS_DIR)
+            seen = {entry["url"] for entry in existing}
+            incoming = list(existing)
+            added = 0
+            for row in port_rows:
+                url = row["url"]
+                if not url or url in seen:
+                    continue
+                seen.add(url)
+                added += 1
+                incoming.append({"id": "", "name": row.get("name") or "",
+                                 "url": url, "enabled": True})
+            try:
+                saved = wb_settings.set_proxy_slots(ACCOUNTS_DIR, incoming)
+            except wb_settings.SettingsCorrupt as exc:
+                return self._error(409, str(exc), "settings_corrupt")
+            if POOL:
+                POOL.apply_proxy_slots(saved)
+            log("proxy slots: imported %d mihomo listener(s)" % added)
+            return self._json(200, {"slots": proxy_slots_view(), "added": added})
+        if path == "/proxy/discover":
+            return self._json(200, {"candidates": discover_proxy_slots()})
         return self._error(404, "not found", "invalid_request_error")
 
     # ---- one-click agent integration (wb_agents) ----
@@ -21163,8 +21503,8 @@ class Handler(BaseHTTPRequestHandler):
             password = str(payload.get("password") or "")
             try:
                 valid = wb_settings.verify_panel_password(ACCOUNTS_DIR, password)
-            except wb_settings.PanelPasswordCryptoError as exc:
-                log("panel      : crypto failure verifying password: %s" % exc)
+            except (wb_settings.PanelPasswordCryptoError, wb_settings.SettingsCorrupt) as exc:
+                log("panel      : failed verifying password: %s" % exc)
                 return self._error(500, str(exc), "server_error")
             if not valid:
                 with _login_lock:
@@ -21191,8 +21531,8 @@ class Handler(BaseHTTPRequestHandler):
             new = str(payload.get("new") or "")
             try:
                 valid = wb_settings.verify_panel_password(ACCOUNTS_DIR, current)
-            except wb_settings.PanelPasswordCryptoError as exc:
-                log("panel      : crypto failure verifying current password: %s" % exc)
+            except (wb_settings.PanelPasswordCryptoError, wb_settings.SettingsCorrupt) as exc:
+                log("panel      : failed verifying current password: %s" % exc)
                 return self._error(500, str(exc), "server_error")
             if not valid:
                 return self._error(401, "current password is wrong", "invalid_request_error")
@@ -21200,8 +21540,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._error(400, "new password must be at least 4 characters", "invalid_request_error")
             try:
                 wb_settings.set_panel_password(ACCOUNTS_DIR, new)
-            except wb_settings.PanelPasswordCryptoError as exc:
-                log("panel      : crypto failure setting password: %s" % exc)
+            except (wb_settings.PanelPasswordCryptoError, wb_settings.SettingsCorrupt) as exc:
+                log("panel      : failed setting password: %s" % exc)
                 return self._error(500, str(exc), "server_error")
             log("panel      : password changed")
             if new != wb_settings.DEFAULT_PANEL_PASSWORD:
@@ -21685,22 +22025,39 @@ class Handler(BaseHTTPRequestHandler):
         uid = payload.get("uid")
         invalidate_tasks_cache()          # 签到会改连续打卡状态，成长任务快照随之作废
         # 只挑有个人成长体系的号：静态 API Key 与企业号都没有，签到端点对它们
-        # 一律拒绝，发过去只是白烧一次上游请求。
+        # 一律拒绝，发过去只是白烧一次上游请求。国内版与国际版都支持签到；
         # 任务开关（#521）同样要遵守：停用任务参与的号不跑签到。
-        targets = ([POOL.get(uid)] if uid
-                   else [a for a in (POOL.accounts if POOL else [])
-                         if a.realm == "cn"
-                         and a.task_active()
-                         and not a.uses_enterprise_billing()])
+        if uid:
+            account = POOL.get(uid)
+            targets = [account] if account is not None else []
+        else:
+            targets = [a for a in (POOL.accounts if POOL else [])
+                       if a.realm in ("cn", "intl")
+                       and a.task_active()
+                       and not a.uses_enterprise_billing()
+                       and not getattr(a, "is_api_key", False)]
         results = []
-        for account in targets:
-            if account is None:
-                continue
-            res = account.checkin(trigger="manual")
-            nick = account.nickname or account.uid[:8]
-            add_log_entry(f"[任务福利] 账号 [{nick}] 每日签到: {res.get('msg') if res.get('ok') else res.get('error')}",
-                          level="INFO" if res.get("ok") else "WARN", tag="tasks")
-            results.append({"uid": account.uid, "nickname": account.nickname, **res})
+        if uid:
+            # 单账号手动签到：不 shuffle、不延时、不自动重试。
+            for account in targets:
+                res = account.checkin(trigger="manual")
+                nick = account.nickname or account.uid[:8]
+                add_log_entry(f"[任务福利] 账号 [{nick}] 每日签到: {res.get('msg') if res.get('ok') else res.get('error')}",
+                              level="INFO" if res.get("ok") else "WARN", tag="tasks")
+                results.append({"uid": account.uid, "nickname": account.nickname, **res})
+        else:
+            # 批量签到：随机打散 + 相邻随机延时 + 瞬时错误单次重试（防风控）。
+            by_uid = {a.uid: a for a in targets}
+            outcomes = wb_accounts.batch_checkin(
+                targets, accounts_dir=ACCOUNTS_DIR, trigger="manual")
+            for account_uid, res in outcomes.items():
+                account = by_uid.get(account_uid)
+                if account is None:
+                    continue
+                nick = account.nickname or account.uid[:8]
+                add_log_entry(f"[任务福利] 账号 [{nick}] 每日签到: {res.get('msg') if res.get('ok') else res.get('error')}",
+                              level="INFO" if res.get("ok") else "WARN", tag="tasks")
+                results.append({"uid": account.uid, "nickname": account.nickname, **res})
         return self._json_panel(200, {"results": results, "accounts": account_views()})
 
     def _route_accounts_daily_chat(self, payload):
@@ -21758,15 +22115,24 @@ class Handler(BaseHTTPRequestHandler):
     def _route_accounts_login_start(self, payload):
         platform = payload.get("platform") or "CLI"
         target_realm = payload.get("realm") or CURRENT_REALM
+        proxy_slot = payload.get("proxySlot")
+        if proxy_slot is None:
+            proxy_slot = payload.get("proxy_slot")
+        proxy_slot = str(proxy_slot or "").strip() or None
         try:
-            started = POOL.start_login(realm=target_realm, platform=platform)
+            started = POOL.start_login(realm=target_realm, platform=platform,
+                                       proxy_slot=proxy_slot)
+        except wb_accounts.LoginProxySlotError as exc:
+            return self._error(400, str(exc), "invalid_request_error")
         except wb_accounts.TLSVerifyError as exc:
             # The hint already names the file/variable to fix; prefixing it
             # with "could not start login" only buries it.
             return self._error(502, str(exc))
         except Exception as exc:
             return self._error(502, "could not start login: %s" % exc)
-        log("oauth login started (realm=%s, platform=%s, state=%s)" % (target_realm, platform, started["state"][:8]))
+        log("oauth login started (realm=%s, platform=%s, proxy_slot=%s, state=%s)"
+            % (target_realm, platform, started.get("proxySlot") or "(direct)",
+               started["state"][:8]))
         return self._json(200, started)
 
     def _route_accounts_login_cancel(self, payload):
@@ -21950,6 +22316,15 @@ class Handler(BaseHTTPRequestHandler):
         # Each field is applied on its own so a caller can change one thing
         # without restating the others; at least one must be present.
         updated = None
+        if "proxySlot" in payload:
+            slot_id = str(payload.get("proxySlot") or "").strip()
+            if slot_id and wb_settings.find_proxy_slot(ACCOUNTS_DIR, slot_id) is None:
+                return self._error(404, "no such proxy slot")
+            updated = POOL.set_proxy_slot(uid, slot_id)
+            if updated is None:
+                return self._error(404, "no such account")
+            log("account %s proxy slot set to %s"
+                % (uid[:8], updated.get("proxySlot") or "(direct)"))
         if "proxy" in payload:
             updated = POOL.set_proxy(uid, payload.get("proxy"))
             if updated is None:
@@ -21998,7 +22373,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(
                 400,
                 "nothing to update: pass 'enabled', 'tasksEnabled', 'proxy', "
-                "'weight' or 'note'"
+                "'proxySlot', 'weight' or 'note'"
             )
         return self._json_panel(200, {"account": updated})
 
@@ -22026,14 +22401,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(400, "uid required")
         removed = POOL.remove(uid)
         log("account %s deleted" % uid[:8])
-        if removed and MIHOMO is not None:
-            state = wb_mihomo.load_state(ACCOUNTS_DIR)
-            if uid in (state.get("assignments") or {}):
-                ok, err = MIHOMO.assign({uid: ""})
-                if not ok:
-                    log("mihomo: failed to drop assignment of deleted account: %s" % err)
-                else:
-                    POOL.apply_mihomo_proxies()
         return self._json_panel(200, {"deleted": removed, "accounts": account_views()})
 
     def _route_accounts_add_api_key(self, payload):
@@ -22811,6 +23178,15 @@ class Handler(BaseHTTPRequestHandler):
             if payload is None:
                 return
             return self._handle_mihomo(path, payload)
+        if path.startswith("/proxy/"):
+            if not self._panel_ok():
+                return self._error(
+                    401, "panel password required", "invalid_request_error"
+                )
+            payload = self._payload_or_error()
+            if payload is None:
+                return
+            return self._handle_proxy_slots(path, payload)
         if path in ("/agents/apply", "/agents/restore",
                     "/agents/model-selection"):
             if not self._panel_ok():
@@ -23525,10 +23901,30 @@ def _bootstrap_runtime(args):
     POOL = wb_accounts.AccountPool(ACCOUNTS_DIR, log=log)
     POOL.load()
     global MIHOMO
-    MIHOMO = wb_mihomo.Manager(ACCOUNTS_DIR, log=log,
-                               on_change=lambda: POOL.apply_mihomo_proxies())
+    MIHOMO = wb_mihomo.Manager(ACCOUNTS_DIR, log=log)
     MIHOMO.bootstrap()
-    POOL.apply_mihomo_proxies()
+    POOL.apply_proxy_slots()
+    # 免费模型精确判定钩子：供余额保护（14018/402）豁免免费模型时查询目录。
+    # 只读已缓存的实时目录，绝不为了判断免费与否去触发一次上游请求。
+    try:
+        def _free_model_lookup(model_name):
+            try:
+                with _lock:
+                    cached = list(_models_cache.values())
+                for item in cached:
+                    for mid, meta in (item.get("data") or []):
+                        if str(mid) != str(model_name):
+                            continue
+                        credits = (meta or {}).get("credits")
+                        if isinstance(credits, str):
+                            return wb_accounts._catalog_credits_value(credits)
+                        return credits in (0, 0.0, "0", "0.0", "0.00", "x0.00")
+            except Exception:
+                pass
+            return bool(wb_accounts.is_free_model(model_name))
+        wb_accounts.set_free_model_checker(_free_model_lookup)
+    except Exception:
+        pass
     apply_reserve_credits()
     # 临期账号轮换：沿用上一轮的名单与下一轮时刻；启动时先恢复被关闭出口的
     # 账号开关，再按名单临时启用需要派发的账号（在 resize_chat_slots 之前，

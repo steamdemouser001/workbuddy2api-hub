@@ -15,6 +15,8 @@ import os
 import random
 import re
 import secrets
+import shutil
+import sys
 import threading
 import time
 import urllib.parse
@@ -285,34 +287,97 @@ def _digest(password, salt_hex, rounds=PBKDF2_ROUNDS):
 # （现网所有 setter 都只改顶层键再 save()，嵌套值按约定只读），改返回值也不会
 # 弄脏缓存。
 _load_cache = {"key": None, "value": {}}
+_load_errors = {}
+
+
+class SettingsCorrupt(RuntimeError):
+    """Raised when an existing settings.json cannot be parsed.
+
+    Refuses silent overwrite of the broken file and refuses password fallback to
+    the default 'admin'. The broken file is preserved as settings.json.corrupt-*.
+    """
+    pass
+
+
+def _stat_key(path):
+    try:
+        info = os.stat(path)
+        return (path, info.st_mtime_ns, info.st_size, getattr(info, "st_ino", 0))
+    except OSError:
+        return (path, None, None, None)
+
+
+def settings_load_error(accounts_dir):
+    """Return error details if settings.json exists but failed to parse, else None."""
+    load(accounts_dir)
+    path = settings_path(accounts_dir)
+    with _lock:
+        err = _load_errors.get(path)
+        if not err:
+            return None
+        return {"path": err["path"], "error": err["error"], "backup": err["backup"]}
+
+
+def _record_corrupt_load(path, key, err_msg):
+    """Record a broken settings.json state and preserve one .corrupt-* copy per stat key."""
+    prev = _load_errors.get(path)
+    if prev and prev.get("key") == key:
+        return
+    backup = ""
+    if os.path.exists(path):
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        candidate = "%s.corrupt-%s" % (path, stamp)
+        if os.path.exists(candidate):
+            candidate = "%s.corrupt-%s-%s" % (path, stamp, secrets.token_hex(2))
+        try:
+            shutil.copy2(path, candidate)
+            backup = candidate
+        except OSError:
+            backup = ""
+    _load_errors[path] = {"key": key, "path": path, "error": err_msg,
+                          "backup": backup}
+    try:
+        sys.stderr.write(
+            "[wb_settings] ERROR: failed to parse %s (%s); preserved copy at %s\n"
+            % (path, err_msg, backup or "<backup-failed>"))
+    except Exception:
+        pass
 
 
 def load(accounts_dir):
     """Return the persisted settings, or an empty dict on a fresh install.
 
-    Cached on (path, mtime, size); the returned dict is a fresh top-level copy
-    so callers keep the previous "mutate freely" semantics.
+    Cached on the file's stat key; the returned dict is a fresh top-level copy
+    so callers keep the previous "mutate freely" semantics. Parse failures are
+    recorded (and the broken file preserved) instead of silently falling back
+    to empty settings; callers that guard writes/passwords check
+    settings_load_error() or catch SettingsCorrupt.
     """
     path = settings_path(accounts_dir)
-    try:
-        info = os.stat(path)
-        key = (path, info.st_mtime, info.st_size)
-    except OSError:
-        key = (path, None, None)
+    key = _stat_key(path)
     with _lock:
         if _load_cache["key"] == key:
             return dict(_load_cache["value"])
     data = {}
+    err_msg = None
+    missing = False
     try:
-        with open(path, encoding="utf-8") as fh:
+        # utf-8-sig handles a BOM written by Windows Notepad / editors cleanly.
+        with open(path, encoding="utf-8-sig") as fh:
             parsed = json.load(fh)
         if isinstance(parsed, dict):
             data = parsed
+        else:
+            err_msg = "top-level JSON must be an object, got %s" % type(parsed).__name__
     except FileNotFoundError:
-        pass
-    except Exception:
-        pass
+        missing = True
+    except Exception as exc:
+        err_msg = str(exc) or type(exc).__name__
     with _lock:
+        if missing or err_msg is None:
+            _load_errors.pop(path, None)
+        else:
+            _record_corrupt_load(path, key, err_msg)
         _load_cache.update({"key": key, "value": data})
     return dict(data)
 
@@ -322,6 +387,16 @@ def save(accounts_dir, data):
     with _lock:
         os.makedirs(accounts_dir, exist_ok=True)
         path = settings_path(accounts_dir)
+        if os.path.exists(path):
+            err = settings_load_error(accounts_dir)
+            if err is not None:
+                raise SettingsCorrupt(
+                    "settings.json 解析失败 (%s)，已拒绝覆盖原文件；损坏备份位于 %s"
+                    % (err["error"], err["backup"] or err["path"]))
+            try:
+                shutil.copy2(path, path + ".bak")
+            except OSError:
+                pass
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(data, fh, ensure_ascii=False, indent=2)
@@ -329,6 +404,7 @@ def save(accounts_dir, data):
         # 写完主动失效：不依赖文件系统 mtime 的精度（FAT 只有 2s），保证同尺寸
         # 改写的下一个 load() 一定重新读盘。
         _load_cache["key"] = None
+        _load_errors.pop(path, None)
         return path
 
 
@@ -352,6 +428,8 @@ def deep_merge(base, patch):
 
 def panel_password_is_default(accounts_dir):
     data = load(accounts_dir)
+    if settings_load_error(accounts_dir) is not None:
+        return False
     if not data.get("panel_password_hash"):
         return True
     return data.get("panel_password_default") is True
@@ -361,6 +439,11 @@ def verify_panel_password(accounts_dir, password):
     """True when `password` opens the web panel."""
     password = password or ""
     data = load(accounts_dir)
+    err = settings_load_error(accounts_dir)
+    if err is not None:
+        raise SettingsCorrupt(
+            "settings.json 解析失败 (%s)，已拒绝回退默认密码；损坏备份位于 %s"
+            % (err["error"], err["backup"] or err["path"]))
     stored = data.get("panel_password_hash")
     if not stored:
         return password == DEFAULT_PANEL_PASSWORD
