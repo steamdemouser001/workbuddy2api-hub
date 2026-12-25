@@ -37,12 +37,15 @@ import hashlib
 import http.client
 import io
 import os
+import socket
 import ssl
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+import wb_tls_bridge
 
 #: 关闭开关认这些值；其余（含未设置）都视为开启。
 _KEEPALIVE_OFF = ("0", "off", "false", "no")
@@ -328,8 +331,103 @@ class _PooledHTTPConnection(http.client.HTTPConnection):
     response_class = _PooledResponse
 
 
+def _route_is_bridge(route):
+    return isinstance(route, dict) and route.get("route") == "bridge"
+
+
+def _read_bridge_connect_status(sock):
+    """读完本地桥的 CONNECT 响应头，返回状态码；不读取任何隧道数据。"""
+    buf = bytearray()
+    while b"\r\n\r\n" not in buf:
+        try:
+            chunk = sock.recv(4096)
+        except Exception as exc:
+            raise wb_tls_bridge.TlsBridgeConnectError("bridge_local_io", True) from exc
+        if not chunk:
+            raise wb_tls_bridge.TlsBridgeConnectError("bridge_local_io", True)
+        buf.extend(chunk)
+        if len(buf) > 64 * 1024:
+            raise wb_tls_bridge.TlsBridgeConnectError("bridge_response_too_large", True)
+    first = bytes(buf).split(b"\r\n", 1)[0].decode("latin-1", "replace")
+    parts = first.split()
+    if len(parts) < 2 or not parts[1].isdigit():
+        raise wb_tls_bridge.TlsBridgeConnectError("bridge_bad_status", True)
+    return int(parts[1])
+
+
 class _PooledHTTPSConnection(http.client.HTTPSConnection):
     response_class = _PooledResponse
+    _wb_proxy_url = ""
+    _wb_tls_route = None
+
+    def connect(self):
+        target_host = self._tunnel_host or self.host
+        target_port = (self._tunnel_port or 443) if self._tunnel_host else self.port
+        route = self._wb_tls_route
+        if (_route_is_bridge(route)
+                and str(target_host or "").strip().lower() not in
+                ("127.0.0.1", "localhost", "::1")):
+            self._connect_via_tls_bridge(route, target_host, target_port)
+            return
+        http.client.HTTPSConnection.connect(self)
+
+    def _connect_via_tls_bridge(self, route, target_host, target_port):
+        """连本地 uTLS 桥并发 CONNECT；桥握手完成后 sock 是明文 HTTP/1.1 通道。"""
+        address = route.get("address")
+        if not isinstance(address, (tuple, list)) or len(address) < 2:
+            raise wb_tls_bridge.TlsBridgeConnectError("bridge_address_invalid", True)
+        try:
+            sock = socket.create_connection(
+                (str(address[0]), int(address[1])), self.timeout)
+        except Exception as exc:
+            raise wb_tls_bridge.TlsBridgeConnectError(
+                "bridge_local_unavailable", True) from exc
+        try:
+            try:
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            except OSError:
+                pass
+            host = str(target_host or "")
+            authority = ("[%s]:%d" % (host, int(target_port))
+                         if ":" in host else "%s:%d" % (host, int(target_port)))
+            if not host or "\r" in authority or "\n" in authority:
+                raise wb_tls_bridge.TlsBridgeConnectError(
+                    "invalid_connect_target", False)
+            secret = route.get("secret") or ""
+            if not secret or "\r" in secret or "\n" in secret:
+                raise wb_tls_bridge.TlsBridgeConnectError(
+                    "bridge_auth_unavailable", True)
+            lines = [
+                "CONNECT %s HTTP/1.1" % authority,
+                "Host: %s" % authority,
+                "X-WB-Bridge-Auth: " + secret,
+            ]
+            proxy_url = getattr(self, "_wb_proxy_url", "") or ""
+            if proxy_url:
+                if "\r" in proxy_url or "\n" in proxy_url:
+                    raise wb_tls_bridge.TlsBridgeConnectError(
+                        "upstream_proxy_invalid", False)
+                lines.append("X-WB-Upstream-Proxy: %s" % proxy_url)
+            lines.extend(["", ""])
+            try:
+                sock.sendall("\r\n".join(lines).encode("latin-1"))
+            except Exception as exc:
+                raise wb_tls_bridge.TlsBridgeConnectError(
+                    "bridge_local_io", True) from exc
+            status = _read_bridge_connect_status(sock)
+            if status != 200:
+                # 502 = 桥健康，但上游/代理/TLS 握手失败：只回退本次请求；
+                # 403/5xx 其他 = 本地桥不可用或认证失败，auto 模式应停用桥。
+                unavailable = status not in (400, 502)
+                raise wb_tls_bridge.TlsBridgeConnectError(
+                    "bridge_connect_%d" % status, unavailable)
+            self.sock = sock
+        except Exception:
+            try:
+                sock.close()
+            except Exception:
+                pass
+            raise
 
 
 class _KeepAlivePool(object):
@@ -540,6 +638,28 @@ def _proxy_auth_header(proxy_info):
     return "Basic " + base64.b64encode(creds.encode()).decode("ascii")
 
 
+def _proxy_url(proxy_info):
+    """把 _split_proxy 的结果还原成 HTTP 代理 URL（凭据做 percent-encode）。"""
+    if not proxy_info:
+        return ""
+    host = str(proxy_info.get("host") or "")
+    if not host:
+        return ""
+    if ":" in host and not host.startswith("["):
+        host = "[%s]" % host
+    port = str(proxy_info.get("port") or "")
+    authority = host + (":" + port if port else "")
+    user = str(proxy_info.get("user") or "")
+    password = str(proxy_info.get("password") or "")
+    if user or password:
+        authority = "%s:%s@%s" % (
+            urllib.parse.quote(user, safe=""),
+            urllib.parse.quote(password, safe=""),
+            authority,
+        )
+    return "http://" + authority
+
+
 def _proxy_bypassed(host):
     """目标主机是否在系统代理旁路清单里（判定与 urllib ProxyHandler 完全一致）。
 
@@ -555,34 +675,46 @@ def _proxy_bypassed(host):
         return False
 
 
-def _new_connection(scheme, host, port, proxy_info, timeout):
+def _new_connection(scheme, host, port, proxy_info, timeout, route=None):
     """新建一条连接对象（不连接，惰性连接交给 http.client 自己）。
 
     - 直连：HTTPS 目标用 HTTPSConnection（context 走进程级共享的
       shared_ssl_context()，校验设置与 http.client 的默认 _create_https_context
       逐项一致，只是不再每次建连重建一份）；
     - 经 HTTP 代理：连的是代理的地址；HTTPS 目标走 CONNECT 隧道（set_tunnel），
-      HTTP 目标直接把绝对 URL 当请求目标发给代理。
+      HTTP 目标直接把绝对 URL 当请求目标发给代理；
+    - route 为 bridge 时，HTTPS 目标不走 Python/OpenSSL，而是把本地 uTLS 桥当
+      CONNECT 代理（见 _PooledHTTPSConnection._connect_via_tls_bridge）。
     """
+    bridge = _route_is_bridge(route)
     if proxy_info:
         # urllib 的默认端口由连接类决定（HTTPSConnection=443 / HTTPConnection=80），
         # 代理串没写端口时保持一致。
         proxy_port = int(proxy_info["port"]) if proxy_info["port"] else (
             443 if scheme == "https" else 80)
         if scheme == "https":
-            conn = _PooledHTTPSConnection(proxy_info["host"], proxy_port, timeout=timeout,
-                                          context=shared_ssl_context())
+            conn = _PooledHTTPSConnection(
+                proxy_info["host"], proxy_port, timeout=timeout,
+                context=None if bridge else shared_ssl_context())
+            conn._wb_proxy_url = _proxy_url(proxy_info)
+            conn._wb_tls_route = route
             tunnel_headers = {}
-            auth = _proxy_auth_header(proxy_info)
-            if auth:
-                # Proxy-Authorization 只给代理看，绝不能流到源站（urllib do_open 同款处理）
-                tunnel_headers["Proxy-Authorization"] = auth
+            if not bridge:
+                auth = _proxy_auth_header(proxy_info)
+                if auth:
+                    # Proxy-Authorization 只给代理看，绝不能流到源站（urllib do_open 同款处理）
+                    tunnel_headers["Proxy-Authorization"] = auth
+            # bridge 路径下 set_tunnel 只用来记住目标 host/port；CONNECT 由
+            # _connect_via_tls_bridge 自己发给本地桥，代理认证交给桥处理。
             conn.set_tunnel(host, port, headers=tunnel_headers)
             return conn
         return _PooledHTTPConnection(proxy_info["host"], proxy_port, timeout=timeout)
     if scheme == "https":
-        return _PooledHTTPSConnection(host, port, timeout=timeout,
-                                      context=shared_ssl_context())
+        conn = _PooledHTTPSConnection(
+            host, port, timeout=timeout,
+            context=None if bridge else shared_ssl_context())
+        conn._wb_tls_route = route
+        return conn
     return _PooledHTTPConnection(host, port, timeout=timeout)
 
 
@@ -764,46 +896,38 @@ def egress_key(url, proxy=""):
         pass
     return (scheme, host, port, proxy_raw)
 
-def urlopen(req, timeout=30, proxy="", headers=None):
-    """连接池版 urlopen。默认签名与 wb_accounts.urlopen 一致，多了 headers。
+def _resolve_tls_route(scheme, host, proxy_info):
+    """HTTPS 出站决定走 bridge 还是 python；HTTP 不涉及 TLS，返回 None。"""
+    if scheme != "https":
+        return None
+    return wb_tls_bridge.resolve_route(scheme, host, proxy_info)
 
-    headers：可选的有序 (name, value) 序列（或 dict）。给了就按原样发这些头名
-    （不做 .title()），用于 chat 这类必须与官方客户端逐字节对齐的路径；不给时
-    沿用 req.headers 与 .title() 的默认路径，billing / 登录 / 签到等行为不变。
-    保真路径也可以由调用方把有序头挂在 req.wb_exact_headers 上（wb_proxy 的
-    chat 路径就是这么做，省得改 wb_accounts.urlopen 的签名与所有测试替身）。
 
-    池键 = (scheme, host, port, 代理串, 凭据摘要)：不同账号绝不共用同一条
-    TCP/TLS 连接；同一账号仍按出口复用。凭据摘要由 _identity_discriminator
-    从 Authorization / X-Refresh-Token / X-User-Id 现取（sha256 前 16 位）。
+def _python_fallback_route():
+    return {
+        "route": "python",
+        "reason": "bridge_fallback",
+        "mode": "auto",
+        "address": None,
+        "secret": "",
+        "generation": 0,
+        "transport_key": ("python", "auto"),
+    }
 
-    失败语义与 urllib 对齐：HTTP >= 400 抛 HTTPError（body 已读好，挂在 BytesIO
-    上，exc.read()/read(n)/fp 的行为不变）；发送阶段的 OSError 抛 URLError；
-    其余 http.client 异常原样上抛。
 
-    复用连接被对端关掉时重试一次（仅此一种失败、仅此一次，且用新连接重试）：
-    安全边界是「还没发出请求体 / 还没读到任何响应字节」——发送阶段或状态行阶段
-    的连接级失败，此时对端不可能已经开始处理一个完整请求，重试不会造成重复计费
-    或重复工具调用；一旦读到响应（哪怕一个字节）或请求已完整发出后对端仍活着，
-    失败就不再重试，交给上层原有的重试语义。
-    """
-    scheme, host, port, selector = _target_parts(req.full_url)
-    proxy_raw = str(proxy or "").strip()
-    # 系统旁路清单命中时按直连处理（键也回到直连的池）——与 urllib 一致。
-    proxy_info, proxy_raw = _fold_bypassed(host, proxy_raw)
-    if proxy_info and scheme == "http":
-        # 经代理的 HTTP 请求：请求目标是绝对 URL（urllib set_proxy 同款）
-        selector = req.full_url
-    ordered_headers = _exact_header_pairs(
-        headers if headers is not None else getattr(req, "wb_exact_headers", None))
-    # 池键按（目标, 代理串, 凭据）分：不同出口的账号绝不共用一条连接，即使代理
-    # 地址相同、只是串写法不同（宁可多一条连接，也不赌两个出口是同一个）；同一
-    # 出口上的不同账号也绝不共用（凭据摘要不同），见模块 docstring。
+def _urlopen_pool(req, scheme, host, port, selector, proxy_info, proxy_raw,
+                  ordered_headers, route, timeout):
+    """在指定 TLS 路由上走连接池；bridge CONNECT 失败由 urlopen 捕获并回退。"""
+    transport_key = route.get("transport_key") if isinstance(route, dict) else None
+    # 池键按（目标, 代理串, 凭据, TLS 传输）分：不同出口的账号绝不共用一条连接，
+    # 即使代理地址相同、只是串写法不同（宁可多一条连接，也不赌两个出口是同一个）；
+    # 同一出口上的不同账号也绝不共用（凭据摘要不同），见模块 docstring。
+    # transport_key 让桥重启后的新连接不会复用旧桥 generation 的空闲连接。
     key = (scheme, host, port, proxy_raw,
-           _identity_discriminator(req, ordered_headers))
+           _identity_discriminator(req, ordered_headers), transport_key)
 
     def factory():
-        return _new_connection(scheme, host, port, proxy_info, timeout)
+        return _new_connection(scheme, host, port, proxy_info, timeout, route=route)
 
     conn, reused = _POOL.acquire(key, timeout, factory)
     # 只对可重放的 body（bytes/None）做安全重试：file-like 的 body 重发会从当前位置
@@ -826,6 +950,10 @@ def urlopen(req, timeout=30, proxy="", headers=None):
                 _POOL.note_created()
                 continue
             raise stale.original
+        except wb_tls_bridge.TlsBridgeConnectError:
+            # 还没发出任何上游 HTTP 字节：交给 urlopen 决定是否回退 Python。
+            _POOL.discard(conn)
+            raise
         except _TransportFailure as failure:
             _POOL.discard(conn)
             raise failure.original
@@ -850,3 +978,59 @@ def urlopen(req, timeout=30, proxy="", headers=None):
             raise PoolBypass("upstream answered %d; replayed via urllib" % status)
         raise urllib.error.HTTPError(req.full_url, status, resp.reason,
                                      resp.headers, io.BytesIO(body))
+
+
+def urlopen(req, timeout=30, proxy="", headers=None):
+    """连接池版 urlopen。默认签名与 wb_accounts.urlopen 一致，多了 headers。
+
+    headers：可选的有序 (name, value) 序列（或 dict）。给了就按原样发这些头名
+    （不做 .title()），用于 chat 这类必须与官方客户端逐字节对齐的路径；不给时
+    沿用 req.headers 与 .title() 的默认路径，billing / 登录 / 签到等行为不变。
+    保真路径也可以由调用方把有序头挂在 req.wb_exact_headers 上（wb_proxy 的
+    chat 路径就是这么做，省得改 wb_accounts.urlopen 的签名与所有测试替身）。
+
+    池键 = (scheme, host, port, 代理串, 凭据摘要, TLS 传输)：不同账号绝不共用
+    同一条 TCP/TLS 连接；同一账号仍按出口复用。凭据摘要由
+    _identity_discriminator 从 Authorization / X-Refresh-Token / X-User-Id 现取
+    （sha256 前 16 位）。
+
+    HTTPS 默认经 wb_tls_bridge 选择 Go/uTLS 桥或 Python/OpenSSL；桥在 CONNECT
+    阶段失败（尚未发出请求字节）时，auto 模式只回退本次请求，node 模式上抛。
+
+    失败语义与 urllib 对齐：HTTP >= 400 抛 HTTPError（body 已读好，挂在 BytesIO
+    上，exc.read()/read(n)/fp 的行为不变）；发送阶段的 OSError 抛 URLError；
+    其余 http.client 异常原样上抛。
+
+    复用连接被对端关掉时重试一次（仅此一种失败、仅此一次，且用新连接重试）：
+    安全边界是「还没发出请求体 / 还没读到任何响应字节」——发送阶段或状态行阶段
+    的连接级失败，此时对端不可能已经开始处理一个完整请求，重试不会造成重复计费
+    或重复工具调用；一旦读到响应（哪怕一个字节）或请求已完整发出后对端仍活着，
+    失败就不再重试，交给上层原有的重试语义。
+    """
+    scheme, host, port, selector = _target_parts(req.full_url)
+    proxy_raw = str(proxy or "").strip()
+    # 系统旁路清单命中时按直连处理（键也回到直连的池）——与 urllib 一致。
+    proxy_info, proxy_raw = _fold_bypassed(host, proxy_raw)
+    if proxy_info and scheme == "http":
+        # 经代理的 HTTP 请求：请求目标是绝对 URL（urllib set_proxy 同款）
+        selector = req.full_url
+    ordered_headers = _exact_header_pairs(
+        headers if headers is not None else getattr(req, "wb_exact_headers", None))
+    route = _resolve_tls_route(scheme, host, proxy_info)
+    try:
+        return _urlopen_pool(req, scheme, host, port, selector, proxy_info,
+                             proxy_raw, ordered_headers, route, timeout)
+    except wb_tls_bridge.TlsBridgeConnectError as bridge_exc:
+        if not _route_is_bridge(route):
+            raise
+        wb_tls_bridge.report_bridge_failure(route, bridge_exc)
+        if route.get("mode") != "auto":
+            raise
+        if bridge_exc.bridge_unavailable:
+            close_all()
+        fallback = wb_tls_bridge.resolve_route(scheme, host, proxy_info)
+        if _route_is_bridge(fallback):
+            # 不重试同一条桥路由，强制本次走 Python/OpenSSL。
+            fallback = _python_fallback_route()
+        return _urlopen_pool(req, scheme, host, port, selector, proxy_info,
+                             proxy_raw, ordered_headers, fallback, timeout)

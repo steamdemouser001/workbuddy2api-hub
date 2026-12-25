@@ -183,7 +183,7 @@ python tests/run_all.py            # 全部套件
 python tests/run_all.py realm      # 只跑名字里含 realm 的
 ```
 
-- 247 个套件：186 个 Python + 61 个 JS；JS 需要 PATH 上有 `node`，缺失时会跳过并提示。
+- 248 个套件：187 个 Python + 61 个 JS；JS 需要 PATH 上有 `node`，缺失时会跳过并提示。
 - `tests/_mobile_check.py` 是独立的 Playwright 手机/桌面布局检查器（需自行安装 Playwright），按需手动运行，不在上面的套件集里。
 - CI（`.github/workflows/tests.yml`）跑同一条命令：Ubuntu 上 python 3.9 与 3.12（3.9 是本项目声称的最低版本），Windows 上 python 3.12；推送 `v*` tag 时额外断言 **tag == 源码版本**（`-ci` 演练 tag 豁免）。
 
@@ -392,6 +392,21 @@ python wb_agents.py restore --client codex                 # 随时字节级还�
 
 ---
 
+### 15. 出站 TLS 指纹（可选，`WB_TLS_FINGERPRINT`）
+
+网关的 HTTPS 出站默认走本地 Go/uTLS 桥（`tools/wb-tls-bridge`），把 ClientHello 复刻成 WorkBuddy 官方 Node/OpenSSL 形态（18 个 cipher、10 个扩展、9 个 sigalg、无 ALPN），再由 Python 侧继续发送 HTTP/1.1。Docker 镜像已内置 `/app/bin/wb-tls-bridge`；从源码直接运行时需要先按 `tools/wb-tls-bridge/README.md` 编译二进制。
+
+- `WB_TLS_FINGERPRINT=auto`（默认）：桥可用就用，二进制缺失、启动失败或运行中退出时自动回退 Python/OpenSSL，不影响现有请求；
+- `WB_TLS_FINGERPRINT=node`：强制使用桥；桥不可用时请求直接报错，便于确认指纹确实生效；
+- `WB_TLS_FINGERPRINT=python`（或 `off` / `0` / `false` / `no` / `native` / `stdlib`）：关闭桥，全部走 Python/OpenSSL；
+- `WB_TLS_BRIDGE=host:port`：使用外部已启动的桥（需 `WB_TLS_BRIDGE_SECRET`，至少 32 字符）；`WB_TLS_BRIDGE=off` 显式关闭；
+- `WB_TLS_BRIDGE_BIN=/path/to/wb-tls-bridge`：显式指定内置桥二进制；
+- 覆盖范围：连接池内的 HTTPS（直连 + HTTP 代理，含 mihomo 代理槽）；`socks5://` 代理、3xx 重定向回退、`WB_UPSTREAM_KEEPALIVE=0` 仍走 Python/OpenSSL。
+- 桥只监听回环地址，CONNECT 必须携带 stdin 下发的随机 secret；证书校验不放松，`WB_CA_BUNDLE` / `SSL_CERT_FILE` 会同时用于桥和 Python 回退路径。
+- 注意：TLS 指纹只是降低被按握手特征识别的概率，不保证不被风控或封号。
+
+---
+
 ## 三、账号添加与管理
 
 打开看板 `http://127.0.0.1:8788/`，在「账号」区域操作。若上游对某账号的单个模型返回 429，账号行会显示受限模型与预计恢复时间（浏览器本地时间），该账号仍可用于其他模型；模型冷却只在当前进程内保留，重启清空。
@@ -489,6 +504,7 @@ export ANTHROPIC_API_KEY="你在看板设置中添加并绑定的API_Key"
 ## 六、版本更新记录 (Changelog)
 
 <!-- 发版时：把下面的 Unreleased 段落整理成新版本号（## vX.Y.Z），整体移入 docs/CHANGELOG.md 顶部 -->
+- **出站 TLS 指纹（Go/uTLS 本地桥）**：HTTPS 出站新增本地 Go/uTLS CONNECT 桥 `tools/wb-tls-bridge`，把 ClientHello 复刻成官方 Node/OpenSSL 形态（18 cipher / 10 扩展 / 9 sigalg / 无 ALPN），Python 侧继续负责 HTTP/1.1、连接池与 SSE。默认 `WB_TLS_FINGERPRINT=auto`：Docker 镜像内置 `/app/bin/wb-tls-bridge`，桥可用则用，二进制缺失/启动失败/运行中退出自动回退 Python/OpenSSL；`node` 强制桥，`python`/`off` 关闭。支持 HTTP 代理（含 mihomo 代理槽）、`WB_CA_BUNDLE` 证书校验；`socks5://`、3xx 回退与 `WB_UPSTREAM_KEEPALIVE=0` 仍走 Python/OpenSSL。新增 `tests/_test_tls_bridge.py`（16 项）与 Go 单测 job。 / **Outbound TLS fingerprint (local Go/uTLS bridge)**: HTTPS upstream connections now go through a local Go/uTLS CONNECT bridge (`tools/wb-tls-bridge`) that reproduces the official Node/OpenSSL ClientHello (18 ciphers / 10 extensions / 9 sigalgs / no ALPN), while Python keeps HTTP/1.1, connection pooling and SSE. Default `WB_TLS_FINGERPRINT=auto`: the Docker image bundles `/app/bin/wb-tls-bridge`; when available it is used, and a missing binary, failed start or runtime exit falls back to Python/OpenSSL. `node` requires the bridge; `python`/`off` disables it. HTTP proxies (including mihomo slots) and `WB_CA_BUNDLE` are supported; `socks5://`, 3xx fallback and `WB_UPSTREAM_KEEPALIVE=0` stay on Python/OpenSSL. Adds `tests/_test_tls_bridge.py` (16 checks) and a Go unit-test job.
 - **长对话粘滞上限可在面板设置**：会话粘滞的 `AFFINITY_MAX_MSGS`（消息数超过该值后脱离固定粘滞、进入页内轮转）现可在「设置 → 调度与稳定性 → 长对话粘滞上限」自定义并持久化到 `settings.json` 的 `affinity_max_msgs`（默认 400，0 = 不限制）；也可直接编辑该字段。其余 affinity 行为（页大小、稳定键等）不变，未设置时与现有安装完全一致。 / **Long-conversation sticky cap is now configurable in the panel**: the session-affinity `AFFINITY_MAX_MSGS` threshold (past which a conversation leaves its pinned account and rotates over a page) can be set under Settings -> Scheduling & stability -> Long-conversation sticky cap and is persisted as `affinity_max_msgs` in `settings.json` (default 400, 0 = no limit); editing the field directly works too. The rest of affinity behaviour (page size, stable key, etc.) is unchanged, and an unset value keeps existing installs byte-identical.
 - **修复关闭 mihomo 节点监听后代理槽残留**：关闭某个节点的监听端口或总开关后，对应 `http://mihomo:<port>` 代理槽此前不会清理，且 `import-mihomo` 只增不减、没有一键清理入口。现在保存监听（`POST /mihomo/save`）和重载时自动清理失效监听槽（绑定账号回退直连或自定义代理），`POST /proxy/slots/import-mihomo` 改为对账（新增活跃端口 + 删除失效槽），新增 `POST /proxy/slots/prune-mihomo` 与 Mihomo 页 / 账号代理槽区的「清理失效代理槽」按钮；`slot_port_urls()` 在监听总开关关闭时返回空，避免展示已关闭端口。只清理命中 mihomo 监听主机与端口池的槽，手动配置的代理槽不受影响。 / **Clean up stale proxy slots after mihomo listeners close**: closing a node listener (or the master switch) used to leave its `http://mihomo:<port>` slot behind, and `import-mihomo` only appended slots with no prune entry. Saving/reloading listeners (`POST /mihomo/save`) now prunes stale listener slots automatically (bound accounts fall back to direct/custom), `POST /proxy/slots/import-mihomo` reconciles both ways (adds active ports, removes dead ones), and a new `POST /proxy/slots/prune-mihomo` plus a “Prune stale proxy slots” button on the Mihomo page and account proxy-slot section provide manual cleanup. `slot_port_urls()` now returns empty while listener mode is off so closed ports are not shown. Only slots matching the mihomo listener host and port pool are removed; manually configured slots stay untouched.
 - **代理槽体系恢复与 mihomo 监听端口**：恢复上游「代理槽」（`proxy_slot`）作为账号出口的唯一绑定对象，替代 node 直绑 / `proxyNode`。独立 mihomo 页面改为勾选节点开启独立 HTTP 监听端口并生成 `port_map`，支持一键「同步监听端口到代理槽」（`POST /proxy/slots/import-mihomo`，按 URL 去重登记）；新增 `/proxy/slots`、`/proxy/slots/save`、`/proxy/slots/test`、`/proxy/discover` 路由与纯 Python SOCKS5（`socks5://` / `socks5h://`）隧道；OAuth 登录支持 `proxySlot`（指定槽或 `"auto"` 自动分配空闲槽）并在账号创建后自动钉槽；旧 `/mihomo/assign` 直绑接口移除。 / **Proxy-slot system restored with mihomo listener ports**: brings back upstream proxy slots (`proxy_slot`) as the only account exit binding, replacing node binding / `proxyNode`. The standalone mihomo page now lets you select nodes to open per-node HTTP listener ports (`port_map`) and sync them to proxy slots (`POST /proxy/slots/import-mihomo`, dedup by URL); adds `/proxy/slots`, `/proxy/slots/save`, `/proxy/slots/test`, `/proxy/discover` and a pure-Python SOCKS5 tunnel (`socks5://` / `socks5h://`); OAuth login accepts `proxySlot` (explicit slot or `"auto"` free-slot allocation) and pins the created account to it; the old `/mihomo/assign` route is removed.

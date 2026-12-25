@@ -2,6 +2,20 @@
 #
 # mihomo 作为独立 Docker 服务运行（见 docker-compose.yml），本镜像不再内置
 # mihomo 二进制；网关通过 REST API 与共享配置目录对接它。
+#
+# 出站 TLS 指纹桥（tools/wb-tls-bridge）在镜像构建阶段用 Go/uTLS 编译成静态
+# 二进制并放到 /app/bin/wb-tls-bridge；运行时由 wb_tls_bridge.py 按
+# WB_TLS_FINGERPRINT（默认 auto）启动或回退 Python/OpenSSL。
+FROM golang:1.24-alpine AS tls-bridge
+
+WORKDIR /src
+
+COPY tools/wb-tls-bridge/go.mod tools/wb-tls-bridge/go.sum ./
+RUN go mod download
+
+COPY tools/wb-tls-bridge/main.go ./
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /wb-tls-bridge .
+
 FROM python:3.11-alpine
 
 # Set environment
@@ -14,6 +28,10 @@ RUN apk add --no-cache tzdata ca-certificates &&     cp /usr/share/zoneinfo/${TZ
 
 # Copy application files (Zero external pip dependencies needed)
 COPY wb_*.py dashboard.html ./
+
+# Local Go/uTLS TLS-fingerprint bridge + attribution.
+COPY --from=tls-bridge /wb-tls-bridge /app/bin/wb-tls-bridge
+COPY tools/wb-tls-bridge/README.md tools/wb-tls-bridge/LICENSE /app/licenses/wb-tls-bridge/
 
 # Create data directories
 RUN mkdir -p /app/accounts /app/usage

@@ -79,6 +79,22 @@ jobs:
           path: suite-logs
           if-no-files-found: ignore
 
+  # Go/uTLS bridge unit tests: compile and verify the ClientHello/JA3/JA4 profile
+  # without touching the network. The Python matrix stays stdlib-only.
+  tls-bridge:
+    name: go tls bridge
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tools/wb-tls-bridge/go.mod
+          cache-dependency-path: tools/wb-tls-bridge/go.sum
+      - name: Run Go tests
+        working-directory: tools/wb-tls-bridge
+        run: go test ./...
+
   # Release discipline: a v* tag must match the version baked into
   # wb_proxy.py, and the two source version strings must agree with each
   # other. A tag carrying a -ci suffix is a rehearsal and skips only the tag

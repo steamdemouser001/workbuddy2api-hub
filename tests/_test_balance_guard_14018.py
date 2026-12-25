@@ -12,6 +12,7 @@ import os
 import sys
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from _isolated_dirs import isolated_data_dirs  # noqa: E402
@@ -110,8 +111,11 @@ class BalanceProtectionTests(unittest.TestCase):
         self.assertEqual(until, expected)
         self.assertEqual(acc.balance_until, expected)
         self.assertTrue(acc.balance_blocked(model="deepseek-v4.1-pro", now=now))
-        self.assertFalse(acc.ready(model="deepseek-v4.1-pro"))
-        self.assertIn("余额保护", acc.unavailable_reason(model="deepseek-v4.1-pro"))
+        # ready()/unavailable_reason() 没有 now 参数，用真实时钟；固定时钟避免
+        # 测试在 2026-12-25 04:00 之后因停泊期自然到期而变成时间炸弹。
+        with mock.patch.object(wb_accounts.time, "time", return_value=now):
+            self.assertFalse(acc.ready(model="deepseek-v4.1-pro"))
+            self.assertIn("余额保护", acc.unavailable_reason(model="deepseek-v4.1-pro"))
 
         on_disk = load_json(os.path.join(directory, "u-balance.json"))
         self.assertEqual(on_disk.get("balanceUntil"), expected)

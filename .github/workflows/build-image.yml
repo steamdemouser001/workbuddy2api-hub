@@ -24,6 +24,7 @@ on:
       - "dashboard.html"
       - "Dockerfile"
       - ".dockerignore"
+      - "tools/wb-tls-bridge/**"
       - ".github/workflows/build-image.yml"
 
 permissions:
