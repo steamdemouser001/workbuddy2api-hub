@@ -2207,6 +2207,7 @@ tbody tr:hover{background:var(--panel2)}
     '刷新完成:': 'Refresh finished:',
     '刷新明细': 'Refresh details',
     '刷新积分': 'Refresh credits',
+    '批量操作': 'Bulk actions',
     '一键刷新积分': 'Refresh all credits',
     '刷新积分失败:': 'Refreshing credits failed:',
     '刷新间隔（分钟）': 'Fetch interval (minutes)',
@@ -3688,6 +3689,7 @@ tbody tr:hover{background:var(--panel2)}
     "刷新完成: ": "重新整理完成: ",
     "刷新明细": "重新整理明細",
     "刷新积分": "重新整理積分",
+    "批量操作": "批次操作",
     "一键刷新积分": "一鍵重新整理積分",
     "刷新积分失败:": "重新整理積分失敗:",
     "刷新积分失败: ": "重新整理積分失敗: ",
@@ -4878,6 +4880,107 @@ tbody tr:hover{background:var(--panel2)}
   else boot();
 })();
 </script>
+<style id="wb-workspace">
+/* 顶栏：导航和工具分开；窄屏独占一行，仍保留所有入口。 */
+body header{background:var(--panel);padding-block:0;gap:8px;box-shadow:none}
+header .header-left,header .header-right{display:contents!important}
+header h1{display:flex;align-items:center;gap:8px;white-space:nowrap;order:0;margin-right:12px}
+header h1::before{content:'';width:30px;height:30px;flex:none;border-radius:9px;background:linear-gradient(140deg,#469cff,#2055d7)}
+header h1{position:relative}
+header h1::after{content:'';position:absolute;left:4px;width:22px;height:22px;background:white;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6l4 12 5-10 5 10 4-12'/%3E%3C/svg%3E") center/contain no-repeat}
+header #statusDot{position:absolute;left:23px;bottom:0;margin:0;box-shadow:0 0 0 2px var(--panel)}
+header .main-nav{order:1;flex:1;min-width:0;overflow-x:auto;scrollbar-width:thin;background:none;border:0;padding:0;gap:2px;box-shadow:none;border-radius:0}
+header .main-nav-btn,header .main-nav-btn.active{flex:none;white-space:nowrap;padding:0 12px;height:62px;background:none;border:none;box-shadow:none;border-radius:0;transform:none}
+header .main-nav-btn.active,header .main-nav-btn:hover{color:var(--accent)}
+header .main-nav-btn:focus-visible{outline:2px solid var(--accent);outline-offset:-4px}
+header .main-nav-btn.active::after{bottom:0;width:calc(100% - 22px);height:3px}
+header :is(.gh-link,.hdr-icon-btn,.lang-btn,.theme-dropdown-wrap,.meta){order:2}
+header :is(.gh-link,.hdr-icon-btn,.lang-btn,.theme-btn){border-color:transparent;box-shadow:none;border-radius:8px}
+header .meta:empty{display:none}
+header #btnGatewayShutdown{order:4;color:var(--bad)}
+body :is(section,.gw-summary,.realm-card,.main-page.page-nav-on>.page-sidebar){border-radius:13px;box-shadow:0 2px 5px rgba(18,36,70,.035)}
+.main-page :is(#gatewayPageTitle,#accountsPageTitle,.page-nav-body>div>h2:first-child){line-height:1.35;font-family:inherit!important;font-size:21px!important;letter-spacing:0!important}
+.main-page .page-sidebar :is(.page-nav-item,.page-nav-top){box-shadow:none;border-color:transparent;transform:none}
+.main-page .page-sidebar .page-nav-item.active{background:var(--accent-soft);color:var(--accent);font-weight:600}
+@media(min-width:861px){
+  .page-sidebar .page-nav-top{background:none;color:var(--dim);justify-content:flex-start;padding-left:12px}
+  .page-sidebar .page-nav-item{display:flex;align-items:center;gap:10px}
+  .page-sidebar .page-nav-item::before{content:'';width:6px;height:6px;border:1px solid currentColor;border-radius:50%;flex:none;opacity:.65}
+  .page-sidebar .page-nav-item.active::before{background:currentColor;opacity:1}
+}
+/* 视图选择不改变默认出口，选中态统一用主题色，避免误读为故障。 */
+.realm-cards-grid .realm-card[role=button]{overflow:hidden;isolation:isolate;padding:16px;background:var(--panel);box-shadow:none}
+.realm-cards-grid .realm-card[role=button]:is(.active,:hover){border-color:var(--accent);background:linear-gradient(115deg,var(--panel),var(--accent-soft)),var(--panel);box-shadow:none}
+.realm-card[role=button]:focus-visible:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.realm-card[role=button]::after{content:'';position:absolute;z-index:-1;right:-45px;top:-66px;width:190px;height:190px;border-radius:50%;opacity:.09;transform:skew(-24deg);background:repeating-radial-gradient(circle,currentColor 0 1px,transparent 1.5px 7px);color:var(--accent);pointer-events:none}
+.realm-card[role=button] .mono{order:4;flex-basis:100%;padding-left:28px}
+.realm-card[role=button] :is(.realm-badge-intl,.realm-badge-cn){display:inline-flex;align-items:center;gap:8px;font-size:15px;color:var(--fg);border:0;background:none;padding:0}
+.realm-card[role=button] :is(.realm-badge-intl,.realm-badge-cn)::before{content:'';width:20px;height:20px;background:var(--accent);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20'/%3E%3C/svg%3E") center/contain no-repeat}
+#tabCn .realm-badge-cn::before{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0'/%3E%3C/svg%3E")}
+#cardGatewayCtrl{background:var(--panel)!important;border-color:var(--line)!important}
+#activeGatewayName{color:var(--fg)!important;font-size:17px!important}
+#btnToggleRealm{color:var(--accent)!important;background:var(--accent-soft);border-color:transparent!important;box-shadow:none}
+#btnToggleRealm:hover{border-color:var(--accent)!important}
+#cards .card .k{font-size:12px;letter-spacing:0;display:flex;align-items:center;gap:7px}
+#cards .k::before,.acct-search-wrap::before{content:'';width:17px;height:17px;flex:none;background:var(--accent);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12h5l3-9 4 18 3-9h5'/%3E%3C/svg%3E") center/contain no-repeat}
+#cards .card:nth-child(2) .k::before{background:var(--warn);mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M8 9l4-3 4 3-4 3-4-3M12 12v6'/%3E%3C/svg%3E")}
+#cards .card:nth-child(3) .k::before{background:var(--accent2);mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3 3 7-7'/%3E%3C/svg%3E")}
+#schedulerBar{background:color-mix(in srgb,var(--panel2) 45%,var(--panel))}
+#accountsRealmSwitch{margin-bottom:10px}
+#accountsRealmSwitch button{box-shadow:none}
+#accountsRealmSwitch button.active{border-color:transparent;color:var(--accent)}
+#accountsBody :is(.toolbar,.tb-group,.acct-filter-bar){padding:0;box-shadow:none;border:none;background:none;gap:8px}
+#accountsBody .toolbar{align-items:center}
+#accountsBody .toolbar button{border-radius:8px;min-height:34px;box-shadow:none;font-size:12px}
+#accountBatchToggle{margin-left:auto;display:inline-flex;align-items:center;gap:10px}
+#accountBatchToggle::after{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
+#accountBatchToggle[aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
+#accountBatchToggle[aria-expanded=true]{color:var(--accent);background:var(--accent-soft);border-color:transparent}
+#accountBatch{flex-basis:100%;min-width:0;background:var(--bg);border-radius:10px;padding:10px}
+#accountBatch .tb-group{display:flex;flex-wrap:wrap}
+#accountBatch .tb-group+.tb-group{margin-top:8px}
+#accountsReset[hidden],#accountBatch[hidden],#accountsFilterCount:empty{display:none}
+#schedDot.off{background:var(--dim);box-shadow:none}
+#schedulerBar>div:first-child{flex-wrap:wrap}
+#accountsBody #accountsFilterBar{padding-top:14px;border-top:1px solid var(--line)}
+.acct-search-wrap::before{position:absolute;top:50%;left:11px;transform:translateY(-50%);pointer-events:none;background:var(--dim);mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6'/%3E%3C/svg%3E")}
+#accountsSearchInput{padding-left:35px;border-radius:8px;background:var(--panel)}
+#accountsFilterBar .acct-filter-pills{border:none;border-radius:9px;padding:3px}
+#accountsFilterBar .acct-filter-pill{border:none;border-radius:7px;box-shadow:none}
+#accountsFilterBar .acct-filter-pill.active{background:var(--panel);color:var(--accent);box-shadow:0 1px 3px #142d5215}
+@media(max-width:1150px){
+  body header{padding-block:6px 0;gap:3px}
+  header h1{flex:1;margin-right:0}
+  header .main-nav{order:5;flex:1 0 100%}
+  header .main-nav-btn,header .main-nav-btn.active{height:42px;flex:1 0 auto;justify-content:center;padding:0 10px;font-size:13px}
+}
+@media(max-width:720px){
+  header h1{font-size:14px;gap:5px}
+  header :is(.gh-link,.hdr-icon-btn,.lang-btn,.theme-btn){width:32px;height:34px;min-width:0;padding:0}
+  .realm-cards-grid{gap:8px!important;margin-bottom:12px!important}
+  .realm-cards-grid .realm-card{padding:10px 12px!important;min-height:0}
+  .realm-card[role=button] .mono{display:none}
+  .realm-card[role=button] :is(.realm-badge-intl,.realm-badge-cn){font-size:13px;gap:5px}
+  #cardGatewayCtrl{display:grid;grid-template-columns:1fr auto;gap:5px}
+  #cardGatewayCtrl>div:first-child{grid-column:1/-1;margin:0!important}
+  #cardGatewayCtrl>div:nth-child(2){margin:0!important;flex-wrap:wrap}
+  #activeGatewayName{font-size:13px!important}
+  #btnToggleRealm{white-space:normal;padding:6px!important}
+  #cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+  #cards .card:nth-child(n){grid-column:auto;order:initial;padding:11px 8px;border-top:0}
+  #cards .card+.card{border-left:1px solid var(--line)}
+  #cards .card .k{font-size:11px;white-space:normal;line-height:1.4;display:block;text-wrap:balance;min-height:2.8em}
+  #cards .card .k::before{display:none}
+  #cards .card .v{font-size:17px;overflow-wrap:anywhere;flex-wrap:wrap}
+  #accountsFilterBar .acct-filter-pill{flex:1;padding-inline:4px}
+  #accountsBody .toolbar button{min-height:36px;white-space:normal}
+  #accountsBody .toolbar .tb-checkin{flex-shrink:1}
+  #accountsBody .toolbar>.tb-group:not(.tb-checkin){display:contents}
+  #schedulerBar{padding:10px 12px}
+  #cards .card .s{white-space:normal;overflow-wrap:anywhere}
+}
+@media(max-width:370px){header h1::before,header h1::after{display:none}header #statusDot{position:static}}
+</style>
 </head>
 <body>
 <header>
@@ -5021,7 +5124,7 @@ tbody tr:hover{background:var(--panel2)}
   <div class="realm-cards-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-bottom:18px">
     
     <!-- 卡片 1: 国际版 (Global) -->
-    <div id="tabIntl" class="realm-card active" onclick="switchViewRealm('intl')">
+    <div id="tabIntl" class="realm-card active" onclick="switchViewRealm('intl')" role="button" tabindex="0" aria-pressed="true" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();if(!event.repeat)this.click()}">
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px">
         <span class="realm-badge-intl">国际版 (Global)</span>
         <span class="mono" style="font-size:11px;color:var(--dim)">www.workbuddy.ai</span>
@@ -5038,7 +5141,7 @@ tbody tr:hover{background:var(--panel2)}
     </div>
 
     <!-- 卡片 2: 国内版 (China) -->
-    <div id="tabCn" class="realm-card" onclick="switchViewRealm('cn')">
+    <div id="tabCn" class="realm-card" onclick="switchViewRealm('cn')" role="button" tabindex="0" aria-pressed="false" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();if(!event.repeat)this.click()}">
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px">
         <span class="realm-badge-cn">国内版 (China)</span>
         <span class="mono" style="font-size:11px;color:var(--dim)">copilot.tencent.com</span>
@@ -5217,6 +5320,9 @@ tbody tr:hover{background:var(--panel2)}
     <button class="sec" onclick="openImport()">导入</button>
     <button class="sec" onclick="exportAccounts(this)">导出</button>
     </div>
+    <button type="button" class="sec" id="accountBatchToggle" aria-expanded="false"
+            aria-controls="accountBatch" onclick="toggleAccountBatch()">批量操作</button>
+    <div id="accountBatch" hidden>
     <div class="tb-group">
     <button class="sec" onclick="fetchCredits(this)">一键刷新积分</button>
     <button class="sec" onclick="refreshAccounts(this)" title="逐个刷新所有账号的上游访问凭证（相当于对每个账号点一次「刷新凭证」）">一键刷新凭证</button>
@@ -5229,6 +5335,7 @@ tbody tr:hover{background:var(--panel2)}
     <button class="sec" onclick="setAll(false, this)" title="只关闭所有账号的 LLM 流，不改动签到福利开关">LLM 流全关</button>
     <button class="sec" onclick="setAllTasks(true, this)" title="只开启所有账号的签到福利，不改动 LLM 流开关">签到福利全开</button>
     <button class="sec" onclick="setAllTasks(false, this)" title="只关闭所有账号的签到福利，不改动 LLM 流开关">签到福利全关</button>
+    </div>
     </div>
   </div>
     <!-- 账号搜索与状态筛选：纯前端按当前视图的账号实时过滤；无筛选时渲染结果与原来一致。 -->
@@ -5243,6 +5350,8 @@ tbody tr:hover{background:var(--panel2)}
         <button type="button" class="acct-filter-pill" id="accountsFilterOff" data-acct-filter="off" aria-pressed="false" onclick="setAccountsFilter('off')">已禁用</button>
       </div>
       <span id="accountsFilterCount" class="acct-filter-count" aria-live="polite"></span>
+      <button type="button" class="sec mini" id="accountsReset" hidden
+              onclick="clearAccountsFilter();document.getElementById('accountsSearchInput').focus()">清除筛选</button>
     </div>
     <div id="accounts"></div>
       </div>
@@ -7459,6 +7568,8 @@ function updateUI(){
   const tCn = document.getElementById("tabCn");
   if(tIntl) tIntl.className = "realm-card" + (isIntlView ? " active" : "");
   if(tCn) tCn.className = "realm-card" + (!isIntlView ? " active" : "");
+  if(tIntl) tIntl.setAttribute('aria-pressed', String(isIntlView));
+  if(tCn) tCn.setAttribute('aria-pressed', String(!isIntlView));
   const vbIntl = document.getElementById("tabIntlViewBadge");
   if(vbIntl) vbIntl.style.display = isIntlView ? "inline-block" : "none";
   const vbCn = document.getElementById("tabCnViewBadge");
@@ -10288,6 +10399,8 @@ function updateAccountsFilterCount(shown, total, filterOn){
 }
 
 function updateAccountsFilterPills(){
+  const reset = document.getElementById('accountsReset');
+  if(reset) reset.hidden = !ACCOUNTS_FILTER.q && ACCOUNTS_FILTER.status === 'all';
   Object.keys(ACCOUNTS_FILTER_IDS).forEach(function(key){
     const el = document.getElementById(ACCOUNTS_FILTER_IDS[key]);
     if(!el) return;
@@ -10295,6 +10408,12 @@ function updateAccountsFilterPills(){
     if(el.classList) el.classList.toggle('active', on);
     if(el.setAttribute) el.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
+}
+
+function toggleAccountBatch(){
+  const panel = document.getElementById('accountBatch');
+  panel.hidden = !panel.hidden;
+  document.getElementById('accountBatchToggle').setAttribute('aria-expanded', String(!panel.hidden));
 }
 
 function applyAccountsFilter(){
@@ -16815,6 +16934,15 @@ function switchMainTab(tab){
     if(!btn || !page) return;
     const on = (name === tab);
     btn.classList.toggle('active', on);
+    btn.setAttribute('aria-current', on ? 'page' : 'false');
+    // 只滚动横向导航，避免切换时把正文拖回顶部。
+    if(on && btn.parentElement){
+      const nav = btn.parentElement;
+      if(nav.scrollWidth > nav.clientWidth){
+        nav.scrollLeft += btn.getBoundingClientRect().left - nav.getBoundingClientRect().left
+                        + (btn.offsetWidth - nav.clientWidth) / 2;
+      }
+    }
     page.classList.toggle('active', on);
     // 每个页面各自按自己的区块重建侧栏；非当前页的区块变化在切过来时补上
     if(on) initPageNav(page);

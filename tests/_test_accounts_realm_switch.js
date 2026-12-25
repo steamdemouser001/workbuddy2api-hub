@@ -180,6 +180,9 @@ const indexIn = (parent, el) => parent.children.indexOf(el);
   assert.ok(!activeOf(byId('accountsRealmCn')), '账号页「国内版」应熄灭');
   assert.ok(activeOf(byId('tabIntl')), '网关页国际版卡片应高亮');
 
+  assert.equal(byId('tabIntl').getAttribute('aria-pressed'), 'true');
+  assert.equal(byId('tabCn').getAttribute('aria-pressed'), 'false');
+
   // 2e. 同一个入口幂等：已经是这一版时再点一次不炸、也不换版
   await api.switchViewRealm('intl');
   assert.equal(api.view(), 'intl', '重复点当前版本应保持不动');
