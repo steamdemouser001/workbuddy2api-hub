@@ -16,6 +16,7 @@
 #                            （程序启动时自己 os.makedirs，不需要占位文件）
 #   Dockerfile / docker-compose* / quick-deploy.sh —— Docker 部署路径，不进便携包
 #   tests/  .github/  release/  wrt/  scripts/ —— 开发与发布工具，不进便携包
+#   （例外：scripts/device-token/generate.cjs 是设备令牌本机自动供给所需的独立脚本）
 #
 # tests/_test_release_assets.py 会断言：仓库里每个 wb_*.py 都在这份清单里
 # （新增模块忘了登记会直接红），且清单里的路径都存在。
@@ -48,12 +49,15 @@ allow-firewall.command
 # 随包价格快照：wb_pricing._candidate_file() 优先读它（存在即覆盖内置那份），
 # 少了它便携包只能退回 wb_pricing.py 里内嵌的旧价
 pricing/pricing.json
+# 设备令牌本机自动供给（wb_device_token_feeder）调用的独立生成脚本
+scripts/device-token/generate.cjs
 
 wb_accounts.py
 wb_activity.py
 wb_agents.py
 wb_atrest.py
 wb_catalog.py
+wb_device_token_feeder.py
 wb_egress.py
 wb_expiry_rotation.py
 wb_fingerprint.py

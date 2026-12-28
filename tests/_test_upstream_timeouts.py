@@ -21,6 +21,10 @@ import wb_settings
 
 
 def clear_device_token_cache():
+    clear = getattr(wb_accounts, "clear_device_token_cache", None)
+    if callable(clear):
+        clear()
+        return
     with wb_accounts._DEVICE_TOKEN_LOCK:
         wb_accounts._DEVICE_TOKEN_CACHE.update({"key": None, "token": "", "at": 0.0})
 
@@ -34,6 +38,7 @@ class UpstreamSettingsTests(unittest.TestCase):
             "idle_timeout_seconds": 300,
             "device_token": "",
             "device_token_file": "",
+            "device_token_intl": False,
         })
 
     def test_partial_patch_merges_and_persists(self):
@@ -57,11 +62,16 @@ class UpstreamSettingsTests(unittest.TestCase):
                     {"idle_timeout_seconds": -1},
                     {"device_token": 7},
                     {"device_token_file": None},
+                    {"device_token_intl": 1},
+                    {"device_token_intl": "true"},
+                    {"device_token_intl": None},
                     {"unknown_setting": 1}):
             with self.assertRaises(ValueError, msg=repr(bad)):
                 wb_settings.validate_upstream_patch(bad)
         self.assertEqual(wb_settings.validate_upstream_patch({"device_token": " tok "}),
                          {"device_token": "tok"})
+        self.assertEqual(wb_settings.validate_upstream_patch({"device_token_intl": True}),
+                         {"device_token_intl": True})
 
     def test_lenient_load_ignores_corrupt_and_legacy_values(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -69,12 +79,14 @@ class UpstreamSettingsTests(unittest.TestCase):
                 json.dump({"upstream": {"header_timeout_seconds": "nope",
                                         "idle_timeout_seconds": -3,
                                         "device_token": 7,
-                                        "device_token_file": None}}, fh)
+                                        "device_token_file": None,
+                                        "device_token_intl": "yes"}}, fh)
             cfg = wb_settings.upstream_config(directory)
             self.assertEqual(cfg["header_timeout_seconds"], 120)
             self.assertEqual(cfg["idle_timeout_seconds"], 300)
             self.assertEqual(cfg["device_token"], "")
             self.assertEqual(cfg["device_token_file"], "")
+            self.assertIs(cfg["device_token_intl"], False)
         with tempfile.TemporaryDirectory() as directory:
             with open(wb_settings.settings_path(directory), "w", encoding="utf-8") as fh:
                 json.dump({"upstream": [], "reserve_credits": 5}, fh)
@@ -107,10 +119,17 @@ class DeviceTokenTests(unittest.TestCase):
             wb_settings.set_upstream_config(directory, {"device_token": "tok-literal"})
             account = self.make_account(directory)          # realm = intl
             self.assertEqual(wb_accounts.resolve_device_token(directory), "tok-literal")
-            # 国际版官方客户端没有 X-Device-Token（抓包 + 二进制构造器都不含）：
-            # 网关不伪造、也不把全局单值发给国际版账号（那是跨账号关联键）。
+            # 国际版默认关闭 X-Device-Token（跨账号关联键），billing 也不发；
+            # 只有 upstream.device_token_intl=true 才开启。
             self.assertNotIn("X-Device-Token", account.headers("chat"))
-            self.assertEqual(account.headers("billing")["X-Device-Token"], "tok-literal")
+            self.assertNotIn("X-Device-Token", account.headers("billing"))
+            wb_settings.set_upstream_config(directory, {"device_token_intl": True})
+            clear_device_token_cache()
+            billing = account.headers("billing")
+            self.assertEqual(billing["X-Device-Token"], "tok-literal")
+            # 真实设备令牌与派生的机器/会话标识互斥。
+            self.assertNotIn("X-Machine-ID", billing)
+            self.assertNotIn("X-Session-ID", billing)
             cn = wb_accounts.Account({"uid": "uid-cn", "accessToken": "t",
                                       "realm": "cn"},
                                      os.path.join(directory, "uid-cn.json"))
@@ -126,25 +145,27 @@ class DeviceTokenTests(unittest.TestCase):
                 self.assertEqual(wb_accounts.resolve_device_token(directory), "tok-file")
             with open(token_file, "w", encoding="utf-8") as fh:
                 fh.write("tok-rotated")
-            with mock.patch.object(wb_accounts.time, "time", return_value=1299.0):
+            with mock.patch.object(wb_accounts.time, "time", return_value=1004.0):
                 self.assertEqual(wb_accounts.resolve_device_token(directory), "tok-file")
-            with mock.patch.object(wb_accounts.time, "time", return_value=1301.0):
+            with mock.patch.object(wb_accounts.time, "time", return_value=1006.0):
                 self.assertEqual(wb_accounts.resolve_device_token(directory), "tok-rotated")
 
-    def test_literal_wins_over_the_file(self):
+    def test_file_wins_over_the_literal(self):
         with tempfile.TemporaryDirectory() as directory:
             token_file = os.path.join(directory, "device_token")
             with open(token_file, "w", encoding="utf-8") as fh:
                 fh.write("tok-file")
             wb_settings.set_upstream_config(directory, {"device_token": "tok-literal",
                                                         "device_token_file": token_file})
-            self.assertEqual(wb_accounts.resolve_device_token(directory), "tok-literal")
+            self.assertEqual(wb_accounts.resolve_device_token(directory), "tok-file")
 
     def test_oversized_file_is_ignored(self):
+        self.assertFalse(wb_accounts.valid_device_token("x" * 131073))
+        self.assertTrue(wb_accounts.valid_device_token("x" * 131072))
         with tempfile.TemporaryDirectory() as directory:
             token_file = os.path.join(directory, "device_token")
             with open(token_file, "w", encoding="utf-8") as fh:
-                fh.write("x" * 1025)
+                fh.write("x" * (wb_accounts._DEVICE_TOKEN_MAX_BYTES + 65))
             wb_settings.set_upstream_config(directory, {"device_token_file": token_file})
             self.assertEqual(wb_accounts.resolve_device_token(directory), "")
             self.assertNotIn("X-Device-Token", self.make_account(directory).headers("chat"))
@@ -164,7 +185,10 @@ class DeviceTokenTests(unittest.TestCase):
             wb_settings.set_upstream_config(directory, {"device_token_file": token_file})
             with mock.patch.object(wb_accounts.time, "time", return_value=1000.0):
                 self.assertEqual(wb_accounts.resolve_device_token(directory), "tok-file")
-            wb_settings.set_upstream_config(directory, {"device_token": "tok-literal"})
+            # Changing the configured source changes the cache key, so the new
+            # literal wins immediately rather than waiting out the 5s TTL.
+            wb_settings.set_upstream_config(directory, {"device_token_file": "",
+                                                        "device_token": "tok-literal"})
             with mock.patch.object(wb_accounts.time, "time", return_value=1001.0):
                 self.assertEqual(wb_accounts.resolve_device_token(directory), "tok-literal")
 

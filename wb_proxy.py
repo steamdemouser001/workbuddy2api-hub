@@ -20,6 +20,7 @@ import bisect
 import calendar
 import errno
 import hashlib
+import hmac
 import heapq
 import http.client
 import io
@@ -40,6 +41,8 @@ import random
 # 对正常客户端绰绰有余（Codex 1M token 上下文的 JSON 也只有几 MB），确需更大可
 # 显式设 WB_MAX_PAYLOAD_BYTES，内存代价由运维者自己拍板。
 MAX_PAYLOAD_BYTES = int(os.environ.get("WB_MAX_PAYLOAD_BYTES", 16 * 1024 * 1024))  # 16MB limit
+# Device-token pushes carry a v3 token (up to 128 KiB) inside a small JSON body.
+DEVICE_TOKEN_PUT_MAX_BYTES = 256 * 1024
 # Upstream chat calls may hold a handler thread for up to 600s, and every
 # request gets its own thread, so an unbounded pool lets a handful of slow
 # clients pin hundreds of threads and the memory behind them. Bound the number
@@ -6061,6 +6064,8 @@ def _credits_sweep(targets, paced=True):
 
 # Release discovery only - the checker never downloads or installs anything.
 UPDATES = None
+# Optional local official Turing SDK device-token feeder; created in _bootstrap_runtime.
+DEVICE_TOKEN_FEEDER = None
 ACCOUNTS_DIR = os.environ.get("ACCOUNTS_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'accounts')
 try:
     # Panel-set version overrides ride on top of the verified defaults; the
@@ -10251,6 +10256,76 @@ def _public_settings_error(err):
             "backup": bool(err.get("backup"))}
 
 
+def _panel_upstream_config(accounts_dir):
+    """Upstream settings safe for the panel; the token value never leaves here."""
+    config = wb_settings.upstream_config(accounts_dir)
+    config.pop("device_token", None)
+    return config
+
+
+def _device_token_status_view(accounts_dir):
+    """Redacted device-token status; a broken reader must not break settings."""
+    try:
+        return wb_accounts.device_token_status(accounts_dir)
+    except Exception as exc:
+        log("could not read device token status: %s" % type(exc).__name__,
+            level="WARN", tag="settings")
+        return {}
+
+
+def _device_token_feeder_status_view(accounts_dir, redetect=False):
+    """Best-effort feeder status; unavailable module degrades to {}."""
+    try:
+        import wb_device_token_feeder
+        feeder = DEVICE_TOKEN_FEEDER
+        if feeder is None or getattr(feeder, "accounts_dir", None) != accounts_dir:
+            feeder = wb_device_token_feeder.LocalDeviceTokenFeeder(
+                accounts_dir,
+                log=lambda msg: log("[设备令牌供给] %s" % msg, tag="settings"),
+            )
+        return feeder.status(redetect=redetect)
+    except Exception as exc:
+        log("could not read device token feeder status: %s" % type(exc).__name__,
+            level="WARN", tag="settings")
+        return {}
+
+
+def device_token_key_valid(supplied, accounts_dir):
+    """True when `supplied` is a configured API key for device-token routes.
+
+    Unlike _key_ok(), an install with no key configured does NOT wave anonymous
+    callers through: pushing a device token is a management write. Checks the
+    panel key store via identify_key() first, then settings.json directly so a
+    headless push works with a raw api_key / api_keys entry.
+    """
+    supplied = (supplied or "").strip()
+    if not supplied:
+        return False
+    try:
+        if identify_key(supplied):
+            return True
+    except Exception:
+        pass
+    try:
+        data = wb_settings.load(accounts_dir)
+        raw_key = str(data.get("api_key") or "").strip()
+        if raw_key and hmac.compare_digest(supplied, raw_key):
+            return True
+        raw_keys = data.get("api_keys")
+        if isinstance(raw_keys, list):
+            for entry in raw_keys:
+                if not isinstance(entry, dict) or entry.get("deleted_at"):
+                    continue
+                if entry.get("enabled", True) is False:
+                    continue
+                candidate = str(entry.get("key") or "").strip()
+                if candidate and hmac.compare_digest(supplied, candidate):
+                    return True
+    except Exception:
+        pass
+    return False
+
+
 def runtime_settings_view():
     """Current panel-visible settings; corrupt settings.json is reported, not overwritten."""
     try:
@@ -10272,6 +10347,8 @@ def runtime_settings_view():
             "limits": {},
             "identity": {},
             "schedule": {},
+            "device_token_status": {},
+            "device_token_feeder": {},
             "intl_checkin_enabled": True,
             "intl_daily_chat_enabled": False,
             "checkin_delay_min": wb_settings.CHECKIN_DELAY_MIN_DEFAULT,
@@ -10415,7 +10492,9 @@ def _runtime_settings_view_build():
         "update_check_enabled": wb_settings.update_check_enabled(ACCOUNTS_DIR),
         "keep_backups": wb_settings.keep_backups(ACCOUNTS_DIR),
         "keep_backups_max": wb_settings.MAX_KEEP_BACKUPS,
-        "upstream": wb_settings.upstream_config(ACCOUNTS_DIR),
+        "upstream": _panel_upstream_config(ACCOUNTS_DIR),
+        "device_token_status": _device_token_status_view(ACCOUNTS_DIR),
+        "device_token_feeder": _device_token_feeder_status_view(ACCOUNTS_DIR),
         "usage": wb_settings.usage_config(ACCOUNTS_DIR),
         "prompt": wb_settings.prompt_config(ACCOUNTS_DIR),
         "window_probe": wb_settings.window_probe(ACCOUNTS_DIR),
@@ -18868,7 +18947,10 @@ def _release_key_slot(key_entry):
 # /shutdown 修好之后，/updates/check、/updates/install、/quota-scan/run 又漏了。
 # 新增这类「不读 body」的面板路由，请加进这个元组，别在路由里另写一份。
 BODYLESS_PANEL_POSTS = ("/console/toggle", "/shutdown", "/updates/check",
-                        "/updates/install", "/quota-scan/run")
+                        "/updates/install", "/quota-scan/run",
+                        "/settings/device-token/reload",
+                        "/settings/device-token/feeder/detect",
+                        "/settings/device-token/feeder/refresh")
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -18886,6 +18968,9 @@ class Handler(BaseHTTPRequestHandler):
     # 而不是参数，是因为测试里大量 Handler 桩只覆写了 _json(code, obj) 这两个
     # 位置参数——加参数会让它们全部报错，而属性默认 None 对它们完全无感。
     _json_etag = None
+    # 本次请求是否已经发过 100 Continue。parse_request() 的 handle_expect_100()
+    # 与各路由/_error() 里的 _handle_expect_continue() 都可能触发，只允许发一次。
+    _expect_continue_sent = False
     # The stdlib default caps the request line at 64KB and answers an opaque
     # bare "414 Request-URI Too Long" for anything longer. Raise it and reply in
     # the normal JSON error shape so an over-long URL is diagnosable.
@@ -18917,6 +19002,9 @@ class Handler(BaseHTTPRequestHandler):
         # Body-tracking state must also start clean for every request, otherwise
         # a later drain would skip a body that has not been read yet.
         self._body_consumed = False
+        # 100 Continue 的发送标志同样按请求重置：同一 keep-alive 连接上的下一次
+        # 请求仍需要能回应自己的 Expect: 100-continue。
+        self._expect_continue_sent = False
         try:
             self.raw_requestline = self.rfile.readline(self.max_request_line + 1)
         except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError):
@@ -19178,6 +19266,17 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             pass
 
+    def handle_expect_100(self):
+        """Send the interim 100 once during parse_request() and record it.
+
+        The base class sends the 100 response here for HTTP/1.1 requests. The
+        route handlers and _error() also call _handle_expect_continue(); the
+        shared flag keeps a request from receiving two 100 Continue replies.
+        """
+        if getattr(self, "_expect_continue_sent", False):
+            return True
+        self._expect_continue_sent = True
+        return super().handle_expect_100()
     def _handle_expect_continue(self):
         """Answer 'Expect: 100-continue' before deciding to reject a body.
 
@@ -19194,12 +19293,16 @@ class Handler(BaseHTTPRequestHandler):
         expect = (headers.get("Expect") or "").lower()
         if "100-continue" not in expect:
             return
+        if getattr(self, "_expect_continue_sent", False):
+            return
         try:
             self.send_response_only(100)
             self.end_headers()
             self.wfile.flush()
         except Exception:
             pass
+        finally:
+            self._expect_continue_sent = True
     def _error(self, code, message, err_type="server_error"):
         # Every early rejection funnels through here, so draining the body in
         # one place covers all of them. Unblock any client still waiting on
@@ -19452,6 +19555,19 @@ class Handler(BaseHTTPRequestHandler):
         return token
     def _panel_ok(self):
         return PANEL.valid(self._panel_token())
+    def _device_token_api_ok(self):
+        """Authenticate device-token status/push/clear via panel session or API key."""
+        if self._panel_ok():
+            return True
+        return device_token_key_valid(self._supplied_key(), ACCOUNTS_DIR)
+    @staticmethod
+    def _device_token_route_uid(path):
+        """Extract and validate a per-account device-token UID from the path."""
+        prefix = "/settings/device-token/accounts/"
+        uid = urllib.parse.unquote(path[len(prefix):]).strip()
+        if not uid or "/" in uid:
+            return ""
+        return wb_accounts.sanitize_device_token_uid(uid)
     @staticmethod
     def _is_panel_route(path):
         """Management endpoints shown in the web panel.
@@ -19534,9 +19650,33 @@ class Handler(BaseHTTPRequestHandler):
         if cors_origin_allowed(self.path):
             self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Access-Control-Allow-Headers", "*")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
         self.send_header("Content-Length", "0")
         self.end_headers()
+    def do_PUT(self):
+        if not self._apply_pinned_route():
+            return
+        # A PUT body may be announced with Expect: 100-continue; answer before
+        # reading it (parse_request() may already have done so; the flag makes
+        # this idempotent, and _error() will not repeat it).
+        self._handle_expect_continue()
+        path = urlparse(self.path).path
+        if (path == "/settings/device-token"
+                or path.startswith("/settings/device-token/accounts/")):
+            return self._dispatch_device_token_mut("PUT")
+        return self._error(404, "not found", "invalid_request_error")
+    def do_DELETE(self):
+        if not self._apply_pinned_route():
+            return
+        # DELETE has no body, but a client may still announce/drain one; keep
+        # the connection aligned exactly like the bodyless panel POST routes.
+        self._handle_expect_continue()
+        self._discard_body()
+        path = urlparse(self.path).path
+        if (path == "/settings/device-token"
+                or path.startswith("/settings/device-token/accounts/")):
+            return self._dispatch_device_token_mut("DELETE")
+        return self._error(404, "not found", "invalid_request_error")
     def do_GET(self):
         if not self._apply_pinned_route():
             return
@@ -19550,6 +19690,17 @@ class Handler(BaseHTTPRequestHandler):
         # same wb_agents.py shipped in the repository, no secrets inside).
         if path == "/agents/cli":
             return self._get_agents_cli()
+        if path == "/settings/device-token":
+            if not self._device_token_api_ok():
+                return self._error(401, "panel password required", "invalid_request_error")
+            return self._get_device_token()
+        if path.startswith("/settings/device-token/accounts/"):
+            uid = self._device_token_route_uid(path)
+            if not uid:
+                return self._error(400, "invalid account uid", "invalid_request_error")
+            if not self._device_token_api_ok():
+                return self._error(401, "panel password required", "invalid_request_error")
+            return self._get_device_token_account(uid)
         if self._is_panel_route(path) and not self._panel_ok():
             return self._error(401, "panel password required", "invalid_request_error")
         if path in ("/", "/dashboard", "/ui"):
@@ -20363,6 +20514,201 @@ class Handler(BaseHTTPRequestHandler):
             "/v1/messages", "/messages",
             "/v1/messages/count_tokens", "/messages/count_tokens",
         )
+    # ---- device-token management routes ----------------------------------
+    def _get_device_token(self):
+        return self._json(200, _device_token_status_view(ACCOUNTS_DIR))
+
+    def _get_device_token_account(self, uid):
+        acct = POOL.get(uid) if POOL is not None else None
+        if acct is None:
+            return self._error(404, "account not found", "invalid_request_error")
+        try:
+            status = wb_accounts.account_device_token_status(ACCOUNTS_DIR, acct)
+        except Exception as exc:
+            log("could not read account device token status: %s" % type(exc).__name__,
+                level="WARN", tag="settings")
+            return self._error(500, "could not read account device token status",
+                               "server_error")
+        return self._json(200, status)
+
+    def _device_token_read_payload(self):
+        """Read the PUT body with the dedicated 256 KiB cap."""
+        transfer_encoding = (self.headers.get("Transfer-Encoding") or "").lower()
+        if "chunked" in transfer_encoding:
+            try:
+                raw = self._read_chunked_body(max_bytes=DEVICE_TOKEN_PUT_MAX_BYTES)
+            except BodyTooLarge:
+                self._body_consumed = True
+                return self._error(400, "invalid body (max 256 KiB)",
+                                   "invalid_request_error")
+            except BadJSON:
+                self._body_consumed = True
+                return self._error(400, "invalid json", "invalid_request_error")
+            self._body_consumed = True
+        else:
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except (TypeError, ValueError):
+                return self._error(400, "invalid Content-Length",
+                                   "invalid_request_error")
+            if length < 0 or length > DEVICE_TOKEN_PUT_MAX_BYTES:
+                return self._error(400, "invalid body (max 256 KiB)",
+                                   "invalid_request_error")
+            try:
+                raw = self.rfile.read(length) if length > 0 else b""
+            except Exception:
+                return self._error(400, "invalid json", "invalid_request_error")
+            self._body_consumed = True
+            if len(raw) > DEVICE_TOKEN_PUT_MAX_BYTES:
+                return self._error(400, "invalid body (max 256 KiB)",
+                                   "invalid_request_error")
+        try:
+            payload = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            return self._error(400, "invalid json", "invalid_request_error")
+        if not isinstance(payload, dict):
+            return self._error(400, "body must be a JSON object",
+                               "invalid_request_error")
+        return payload
+
+    def _handle_device_token_put(self, uid=""):
+        payload = self._device_token_read_payload()
+        if payload is None:
+            return
+        token = payload.get("token")
+        ttl_seconds = payload.get("ttl_seconds", 0)
+        if ttl_seconds is None:
+            ttl_seconds = 0
+        try:
+            status = wb_accounts.set_pushed_device_token(
+                ACCOUNTS_DIR, token, uid=uid, ttl_seconds=ttl_seconds)
+        except ValueError as exc:
+            return self._error(400, str(exc), "invalid_request_error")
+        except Exception as exc:
+            log("device token push failed: %s" % type(exc).__name__,
+                level="WARN", tag="settings")
+            return self._error(500, "device token push failed", "server_error")
+        return self._json(200, {"ok": True, "device_token_status": status})
+
+    def _handle_device_token_delete(self, uid="", clear_all=False):
+        try:
+            status = wb_accounts.clear_pushed_device_token(
+                ACCOUNTS_DIR, uid=uid, clear_all=clear_all)
+        except ValueError as exc:
+            return self._error(400, str(exc), "invalid_request_error")
+        except Exception as exc:
+            log("device token clear failed: %s" % type(exc).__name__,
+                level="WARN", tag="settings")
+            return self._error(500, "device token clear failed", "server_error")
+        return self._json(200, {"ok": True, "device_token_status": status})
+
+    def _dispatch_device_token_mut(self, method):
+        parsed = urlparse(self.path)
+        path = parsed.path
+        query = parse_qs(parsed.query)
+        prefix = "/settings/device-token/accounts/"
+        if path == "/settings/device-token":
+            uid = ""
+        elif path.startswith(prefix):
+            uid = self._device_token_route_uid(path)
+            if not uid:
+                return self._error(400, "invalid account uid", "invalid_request_error")
+        else:
+            return self._error(404, "not found", "invalid_request_error")
+        if not self._device_token_api_ok():
+            return self._error(401, "panel password required", "invalid_request_error")
+        if method == "PUT":
+            return self._handle_device_token_put(uid)
+        all_vals = [str(v).strip().lower() for v in (query.get("all") or [])]
+        clear_all = (not uid) and any(v in ("1", "true") for v in all_vals)
+        return self._handle_device_token_delete(uid, clear_all)
+
+    def _post_device_token_reload(self):
+        try:
+            wb_accounts.reload_device_token(ACCOUNTS_DIR)
+        except Exception as exc:
+            log("device token reload failed: %s" % type(exc).__name__,
+                level="WARN", tag="settings")
+            return self._error(500, "device token reload failed", "server_error")
+        return self._json(200, {
+            "ok": True,
+            "device_token_status": _device_token_status_view(ACCOUNTS_DIR),
+        })
+
+    def _device_token_feeder_for_request(self):
+        """Resolve the shared feeder, or build one; returns (feeder, error)."""
+        try:
+            import wb_device_token_feeder
+        except Exception as exc:
+            return None, "device token feeder unavailable (%s)" % type(exc).__name__
+        try:
+            feeder = DEVICE_TOKEN_FEEDER
+            if feeder is None or getattr(feeder, "accounts_dir", None) != ACCOUNTS_DIR:
+                feeder = wb_device_token_feeder.LocalDeviceTokenFeeder(
+                    ACCOUNTS_DIR,
+                    log=lambda msg: log("[设备令牌供给] %s" % msg, tag="settings"),
+                )
+            return feeder, ""
+        except Exception as exc:
+            return None, "device token feeder unavailable (%s)" % type(exc).__name__
+
+    def _post_device_token_feeder_detect(self):
+        feeder, err = self._device_token_feeder_for_request()
+        if feeder is None:
+            return self._json(200, {
+                "ok": False,
+                "error": err,
+                "device_token_feeder": {},
+            })
+        try:
+            if hasattr(feeder, "status"):
+                status = feeder.status(redetect=True)
+            else:
+                status = feeder.detect()
+            if not isinstance(status, dict):
+                raise TypeError("status must be an object")
+        except Exception as exc:
+            log("device token feeder detect failed: %s" % type(exc).__name__,
+                level="WARN", tag="settings")
+            return self._json(200, {
+                "ok": False,
+                "error": "device token feeder detect failed (%s)" % type(exc).__name__,
+                "device_token_feeder": {},
+            })
+        return self._json(200, {"ok": True, "device_token_feeder": status})
+
+    def _post_device_token_feeder_refresh(self):
+        feeder, err = self._device_token_feeder_for_request()
+        if feeder is None:
+            return self._json(200, {
+                "ok": False,
+                "error": err,
+                "device_token_feeder": {},
+                "device_token_status": _device_token_status_view(ACCOUNTS_DIR),
+            })
+        try:
+            result = feeder.refresh_once(force=True)
+            if not isinstance(result, (tuple, list)) or len(result) != 2:
+                raise TypeError("refresh_once must return (ok, status)")
+            ok, fstatus = result
+            if not isinstance(fstatus, dict):
+                fstatus = {}
+        except Exception as exc:
+            log("device token feeder refresh failed: %s" % type(exc).__name__,
+                level="WARN", tag="settings")
+            return self._json(200, {
+                "ok": False,
+                "error": "device token feeder refresh failed (%s)" % type(exc).__name__,
+                "device_token_feeder": {},
+                "device_token_status": _device_token_status_view(ACCOUNTS_DIR),
+            })
+        return self._json(200, {
+            "ok": bool(ok),
+            "error": "" if ok else (fstatus.get("last_error") or "刷新失败"),
+            "device_token_feeder": fstatus,
+            "device_token_status": _device_token_status_view(ACCOUNTS_DIR),
+        })
+
     def _handle_settings_save(self):
         """Persist panel-managed settings; refuse overwriting corrupt settings.json."""
         payload = self._payload_or_error()
@@ -21047,7 +21393,27 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 return self._error(400, str(exc), "invalid_request_error")
             wb_settings.set_upstream_config(ACCOUNTS_DIR, patch)
-            reply["upstream"] = wb_settings.upstream_config(ACCOUNTS_DIR)
+            try:
+                wb_accounts.clear_device_token_cache()
+            except Exception:
+                pass
+            reply["upstream"] = _panel_upstream_config(ACCOUNTS_DIR)
+            reply["device_token_status"] = _device_token_status_view(ACCOUNTS_DIR)
+        if "device_token_feeder" in payload:
+            try:
+                wb_settings.set_device_token_feeder_config(
+                    ACCOUNTS_DIR, payload.get("device_token_feeder"))
+            except ValueError as exc:
+                return self._error(400, str(exc), "invalid_request_error")
+            feeder = DEVICE_TOKEN_FEEDER
+            if feeder is not None:
+                try:
+                    feeder.wake()
+                except Exception:
+                    pass
+            reply["device_token_feeder"] = _device_token_feeder_status_view(
+                ACCOUNTS_DIR, redetect=True)
+            reply["device_token_status"] = _device_token_status_view(ACCOUNTS_DIR)
         if "usage" in payload:
             raw = payload.get("usage")
             if not isinstance(raw, dict):
@@ -23279,6 +23645,18 @@ class Handler(BaseHTTPRequestHandler):
             if not self._panel_ok():
                 return self._error(401, "panel password required", "invalid_request_error")
             return self._handle_settings_save()
+        if path == "/settings/device-token/reload":
+            if not self._panel_ok():
+                return self._error(401, "panel password required", "invalid_request_error")
+            return self._post_device_token_reload()
+        if path == "/settings/device-token/feeder/detect":
+            if not self._panel_ok():
+                return self._error(401, "panel password required", "invalid_request_error")
+            return self._post_device_token_feeder_detect()
+        if path == "/settings/device-token/feeder/refresh":
+            if not self._panel_ok():
+                return self._error(401, "panel password required", "invalid_request_error")
+            return self._post_device_token_feeder_refresh()
         if path == "/expiry-rotation/run":
             # 设置页「立即轮换」：忽略周期时钟，用当前积分快照重选一轮。
             if not self._panel_ok():
@@ -24049,7 +24427,7 @@ def _probe_running_instance(args):
 
 def _bootstrap_runtime(args):
     global POOL, ACCOUNTS_DIR, API_KEY, SYSTEM_PROMPT
-    global API_KEY_FILE_SET, SCHEDULER, LOG_STORE
+    global API_KEY_FILE_SET, SCHEDULER, LOG_STORE, DEVICE_TOKEN_FEEDER
     api_key_generated = False
     API_KEY = args.api_key
     SYSTEM_PROMPT = args.system_prompt
@@ -24090,6 +24468,19 @@ def _bootstrap_runtime(args):
         log("panel      : password is still the default 'admin' - change it in the panel")
     POOL = wb_accounts.AccountPool(ACCOUNTS_DIR, log=log)
     POOL.load()
+    # Optional local official Turing SDK device-token feeder (default OFF).
+    # Import lazily: a missing/broken feeder module must never stop the service.
+    try:
+        import wb_device_token_feeder
+        DEVICE_TOKEN_FEEDER = wb_device_token_feeder.LocalDeviceTokenFeeder(
+            ACCOUNTS_DIR,
+            log=lambda msg: log("[设备令牌供给] %s" % msg, tag="settings"),
+        )
+        DEVICE_TOKEN_FEEDER.start()
+    except Exception as exc:
+        DEVICE_TOKEN_FEEDER = None
+        log("device token feeder unavailable: %s" % type(exc).__name__,
+            level="WARN", tag="settings")
     global MIHOMO
     MIHOMO = wb_mihomo.Manager(ACCOUNTS_DIR, log=log,
                                on_change=_prune_slots_on_mihomo_change)
@@ -24306,6 +24697,11 @@ def _serve_forever(args):
     except KeyboardInterrupt:
         log("bye")
     finally:
+        try:
+            if DEVICE_TOKEN_FEEDER is not None:
+                DEVICE_TOKEN_FEEDER.stop()
+        except Exception:
+            pass
         try:
             if MIHOMO is not None:
                 MIHOMO.shutdown()

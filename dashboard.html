@@ -3542,6 +3542,170 @@ tbody tr:hover{background:var(--panel2)}
     " 个设置项": " settings",
     "匹配 ": "Matching ",
     " 项": " items",
+    // 设备 Token（X-Device-Token）与 Windows 本机自动供给器。
+    "设备 Token（X-Device-Token）": "Device Token (X-Device-Token)",
+    "国内版桌面身份会随请求发送 X-Device-Token。支持单文件、按号目录（<目录>/<uid>.txt，缺号不回退全局）或 HTTP 推送 API；面板只显示脱敏后的来源、前缀、长度与状态，token 本体不会返回浏览器。留空表示不读取文件。": "The China desktop identity sends X-Device-Token with requests. Supports a single file, a per-account directory (<dir>/<uid>.txt, with no fallback to the global token when missing) or the HTTP push API; the panel only shows the redacted source, prefix, length and state, and never returns the token itself to the browser. Leave blank to read no file.",
+    "刷新状态": "Refresh status",
+    "重载缓存": "Reload cache",
+    "复制推送命令": "Copy push command",
+    "清空全局推送": "Clear global push",
+    "清空全部推送": "Clear all pushes",
+    "Token 文件或目录路径": "Token file or directory path",
+    "例如 /etc/workbuddy/device-token": "e.g. /etc/workbuddy/device-token",
+    "全局设备 Token（留空不修改；不会回显）": "Global device token (blank = keep unchanged; never echoed)",
+    "写入 settings.json 的 device_token；留空保持原值": "Written to device_token in settings.json; blank keeps the stored value",
+    "国际版启用设备 Token": "Enable device token for Global",
+    "按号 HTTP 推送（可选）": "Per-account HTTP push (optional)",
+    "账号 UID": "Account UID",
+    "目标账号 UID": "Target account UID",
+    "设备 Token": "Device token",
+    "仅本次提交，不落盘明文": "Sent for this request only; never stored in plaintext",
+    "TTL（秒）": "TTL (seconds)",
+    "推送该号": "Push for account",
+    "清空该号推送": "Clear account push",
+    "Windows 本机自动供给器": "Windows local auto-feeder",
+    "启用自动供给": "Enable auto-feeder",
+    "探测 SDK": "Detect SDK",
+    "立即刷新": "Refresh now",
+    "保存供给器": "Save feeder",
+    "仅扫描本机已合法安装的官方 WorkBuddy / CLI / VSCode 客户端（不内置闭源二进制），按设定间隔在隔离子进程刷新并写入双内核共享状态（优先级低于按号推送与 ": "Scans only officially installed local WorkBuddy / CLI / VSCode clients (no bundled closed-source binaries), refreshes in an isolated subprocess at the configured interval and writes to the shared dual-kernel state (lower priority than per-account pushes and ",
+    "）。默认关闭；Linux/容器下不可用。": "). Off by default; unavailable on Linux/containers.",
+    "仅扫描本机已合法安装的官方 WorkBuddy / CLI / VSCode 客户端（不内置闭源二进制），按设定间隔在隔离子进程刷新并写入双内核共享状态（优先级低于按号推送与 device_token_file）。默认关闭；Linux/容器下不可用。": "Scans only officially installed local WorkBuddy / CLI / VSCode clients (no bundled closed-source binaries), refreshes in an isolated subprocess at the configured interval and writes to the shared dual-kernel state (lower priority than per-account pushes and device_token_file). Off by default; unavailable on Linux/containers.",
+    "客户端": "Client",
+    "WorkBuddy 桌面端": "WorkBuddy desktop",
+    "VSCode 插件": "VSCode extension",
+    "刷新间隔（秒，60–1800）": "Refresh interval (seconds, 60–1800)",
+    "令牌 TTL（秒，120–86400）": "Token TTL (seconds, 120–86400)",
+    "可选手动指定 SDK 目录（留空自动探测）": "Optional manual SDK directory (blank = auto-detect)",
+    "留空自动探测": "Blank = auto-detect",
+    // 设备 Token 状态、徽章与提示。
+    "(未配置)": "(not configured)",
+    "未配置": "Not configured",
+    "已就绪": "Ready",
+    "未就绪": "Not ready",
+    "已陈旧": "Stale",
+    "按号目录": "Per-account directory",
+    "单文件": "Single file",
+    "HTTP 推送": "HTTP push",
+    "全局静态": "Global literal",
+    "模式：": "Mode: ",
+    "模式：无": "Mode: none",
+    "按号推送：": "Account pushes: ",
+    "TTL 至 ": "TTL until ",
+    "国际版：已开启": "Global: enabled",
+    "国际版：默认关闭": "Global: off by default",
+    "长度：": "Length: ",
+    "已脱敏": "redacted",
+    "全局 ": "Global ",
+    "按号 ": "Per-account ",
+    "默认 ": "default ",
+    " · 推送 ": " · pushed ",
+    "(已加载 · ": "(loaded · ",
+    " 字符 · 已脱敏)": " chars · redacted)",
+    " 字符": " chars",
+    " 个 · 已脱敏)": " accounts · redacted)",
+    " 号)": " accounts)",
+    " 个。": ".",
+    "目录模式：按 <目录>/<uid>.txt 读取，缺号严格不回退全局；登录发起读取 default.txt。": "Directory mode: reads <dir>/<uid>.txt, with no fallback to the global token when a UID is missing; login initiation reads default.txt.",
+    "来源：HTTP 推送（保存于 .wb-device-tokens.state，双内核 5s 热读）；值已脱敏。": "Source: HTTP push (stored in .wb-device-tokens.state, hot-read by both kernels every 5s); value is redacted.",
+    " 全局推送已超过 5 分钟未更新，请检查 feeder。": " The global push has not been updated for over 5 minutes; check the feeder.",
+    "来源：settings.json 中的 device_token 全局兜底；配置了文件/目录或推送时优先级更高。": "Source: device_token global fallback in settings.json; a file/directory or push takes precedence.",
+    "来源：文件（双内核 5s 热读，上限 128KB）；值已脱敏，只显示长度与加载状态。": "Source: file (hot-read by both kernels every 5s, max 128KB); the value is redacted and only length and load state are shown.",
+    "文件路径已配置，但当前没有读到有效内容（需单行可见 ASCII 且 ≤ 128KB）；请检查路径、权限和内容。": "A file path is configured but no valid content was read (single-line visible ASCII, <= 128KB); check the path, permissions and contents.",
+    "未配置设备 token，桌面端不会发送 X-Device-Token。支持单文件、按号目录或 PUT /settings/device-token 推送。": "No device token is configured, so desktop requests send no X-Device-Token. Supports a single file, a per-account directory or PUT /settings/device-token push.",
+    // 本机自动供给器状态与提示。
+    "(当前平台不支持)": "(unsupported on this platform)",
+    "(已启用 · 已刷新 ": "(enabled · refreshed ",
+    "(已启用 · 待排查)": "(enabled · needs attention)",
+    "(不可用)": "(unavailable)",
+    "(已启用 · 等待首轮刷新)": "(enabled · awaiting first refresh)",
+    "当前平台不支持本机自动供给：": "Local auto-feeder is not supported on this platform: ",
+    "仅支持 Windows 本机官方 WorkBuddy 客户端": "Only the official WorkBuddy desktop client on Windows is supported",
+    "本机自动供给器状态不可用。": "Local auto-feeder status is unavailable.",
+    "已检测到：": "Detected: ",
+    "官方 SDK": "official SDK",
+    "SDK 目录：": "SDK directory: ",
+    "检测结果：": "Detection: ",
+    "点击「探测 SDK」确认本机官方 WorkBuddy 是否可用。": "Click 'Detect SDK' to check whether the local official WorkBuddy is available.",
+    "客户端：": "Client: ",
+    "上次成功：": "Last success: ",
+    "最近异常：": "Last error: ",
+    "下次刷新：": "Next refresh: ",
+    "系统 Node": "System Node",
+    "无运行时": "No runtime",
+    "已检测到本机官方 SDK": "Detected local official SDK",
+    "未检测到可用的本机官方 SDK": "No usable local official SDK detected",
+    "本机自动供给刷新成功（": "Local auto-feeder refreshed (",
+    "已保存并启用本机自动供给器": "Saved and enabled the local auto-feeder",
+    "已保存并关闭本机自动供给器": "Saved and disabled the local auto-feeder",
+    "清除已存静态 Token": "Clear stored static token",
+    "确定清除已保存的全局静态设备 Token 吗？": "Clear the saved global static device token?",
+    "已清除已存静态设备 Token": "Cleared the saved static device token",
+    "刷新间隔必须是 60~1800 的整数（秒）": "Refresh interval must be an integer between 60 and 1800 seconds",
+    "令牌 TTL 必须是 120~86400 的整数（秒）": "Token TTL must be an integer between 120 and 86400 seconds",
+    // 账号设备令牌弹窗与操作提示。
+    "账号设备令牌": "Account device token",
+    "外部设备令牌（X-Device-Token）": "External device token (X-Device-Token)",
+    "检测中…": "Checking…",
+    "正在检查该账号命中来源…": "Checking which source this account hits…",
+    "立即检查": "Check now",
+    "复制按号推送 curl": "Copy per-account push curl",
+    "面板只显示脱敏后的来源、前缀、长度与状态，不会回显 token 本体。按号推送的 curl 模板使用占位符，不包含真实密钥。": "The panel only shows the redacted source, prefix, length and state, and never echoes the token. The per-account push curl template uses placeholders and contains no real key.",
+    "设备令牌": "Device token",
+    "检查/清空该账号的外部设备令牌（X-Device-Token）": "Inspect/clear this account's external device token (X-Device-Token)",
+    "国际版默认关": "Off for Global by default",
+    "未能读取设备令牌状态": "Could not read device token status",
+    "来源：": "Source: ",
+    "按号 HTTP 推送": "Per-account HTTP push",
+    "全局文件": "Global file",
+    "全局 HTTP 推送": "Global HTTP push",
+    "账号已存 deviceToken": "Account-saved deviceToken",
+    "全局静态兜底": "Global literal fallback",
+    "未命中来源": "No source matched",
+    "区域：": "Region: ",
+    "产品：": "Product: ",
+    "就绪：是": "Ready: yes",
+    "就绪：否": "Ready: no",
+    "按号推送：已推送": "Account push: pushed",
+    "按号推送：未推送": "Account push: not pushed",
+    "账号已存 deviceToken：已保存": "Account-saved deviceToken: saved",
+    "账号已存 deviceToken：未保存": "Account-saved deviceToken: not saved",
+    "阻断原因：": "Blocked reason: ",
+    "命中按号 HTTP 推送（": "Matched per-account HTTP push (",
+    "命中按号目录文件（": "Matched per-account directory file (",
+    "命中全局 device_token_file（": "Matched global device_token_file (",
+    "命中全局 HTTP 推送（": "Matched global HTTP push (",
+    "命中账号凭据里保存的 deviceToken（": "Matched deviceToken saved in account credentials (",
+    "命中全局静态 upstream.device_token（": "Matched global literal upstream.device_token (",
+    " 字节）": " bytes)",
+    "，已超过 5 分钟未更新": ", not updated for over 5 minutes",
+    "国际版默认关闭 X-Device-Token（upstream.device_token_intl=false）": "X-Device-Token is off for Global by default (upstream.device_token_intl=false)",
+    "未命中任何设备令牌来源，出站将省略 X-Device-Token": "No device token source matched; outbound requests will omit X-Device-Token",
+    "存在其他账号的按号推送且无全局推送，未回退全局静态兜底": "Other accounts have per-account pushes and there is no global push; no fallback to the global literal",
+    "目录模式未找到该账号文件（<dir>/": "Directory mode found no file for this account (<dir>/",
+    "），严格不回退全局": "), with no fallback to the global token",
+    "已复制推送命令模板（不含真实密钥）": "Copied push command template (no real key)",
+    "已复制按号推送 curl（不含真实密钥）": "Copied per-account push curl (no real key)",
+    "复制失败，请手动复制": "Copy failed; copy it manually",
+    "已清空全部推送设备令牌": "Cleared all pushed device tokens",
+    "已清空全局推送设备令牌": "Cleared the global pushed device token",
+    "清空失败: ": "Clear failed: ",
+    "设备 Token 设置已保存": "Device Token settings saved",
+    "设备 token 已重新加载": "Device token reloaded",
+    "设备 token 未加载，请检查文件路径和内容": "Device token not loaded; check the path and contents",
+    "重新加载失败: ": "Reload failed: ",
+    "刷新失败: ": "Refresh failed: ",
+    "检测失败: ": "Detect failed: ",
+    "设备 token 状态已刷新": "Device token status refreshed",
+    "请填写账号 UID": "Enter the account UID",
+    "请填写账号 UID 和设备 Token": "Enter the account UID and device token",
+    "已推送该账号的设备令牌": "Pushed the device token for this account",
+    "已清除该账号的推送设备令牌": "Cleared the pushed device token for this account",
+    "推送失败: ": "Push failed: ",
+    "清除失败: ": "Clear failed: ",
+    "确定清空全局 HTTP 推送的设备令牌吗？": "Clear the global HTTP-pushed device token?",
+    "确定清空全局和全部按号 HTTP 推送的设备令牌吗？": "Clear the global and all per-account HTTP-pushed device tokens?",
+    "确定清除该账号的按号推送设备令牌吗？": "Clear the per-account pushed device token for this account?",
   };
   var HANT_PHRASES = {
     "API 等价花费": "API 等價花費",
@@ -6806,6 +6970,110 @@ body :is(section,.gw-summary,.realm-card,.main-page.page-nav-on>.page-sidebar){b
         </div>
       </section>
 
+      <section data-settings-group="scheduling" id="setDeviceTokenSection">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">设备 Token（X-Device-Token） <em id="setDeviceTokenState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              国内版桌面身份会随请求发送 X-Device-Token。支持单文件、按号目录（&lt;目录&gt;/&lt;uid&gt;.txt，缺号不回退全局）或 HTTP 推送 API；面板只显示脱敏后的来源、前缀、长度与状态，token 本体不会返回浏览器。留空表示不读取文件。
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <button class="sec" onclick="refreshDeviceTokenStatus(this)">刷新状态</button>
+            <button class="sec" onclick="reloadDeviceToken(this)">重载缓存</button>
+            <button class="sec" id="btnCopyDeviceTokenCurl" onclick="copyDeviceTokenCurl()">复制推送命令</button>
+            <button class="sec" id="btnClearDeviceTokenPushes" onclick="clearDeviceTokenPushes(this, false)" hidden>清空全局推送</button>
+            <button class="sec" id="btnClearAllDeviceTokenPushes" onclick="clearDeviceTokenPushes(this, true)" hidden>清空全部推送</button>
+            <button class="sec" id="btnClearStoredDeviceToken" onclick="clearStoredDeviceToken(this)">清除已存静态 Token</button>
+            <button onclick="saveDeviceTokenSettings(this)">保存</button>
+          </div>
+        </div>
+        <div id="setDeviceTokenMeta" style="font-size:12px;color:var(--dim);line-height:1.6"></div>
+        <div id="setDeviceTokenBadges" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:12px">
+          <div style="flex:1;min-width:240px">
+            <div style="font-size:12px;color:var(--dim);margin-bottom:4px">Token 文件或目录路径</div>
+            <input id="setDeviceTokenFile" type="text" placeholder="例如 /etc/workbuddy/device-token"
+                   style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+          </div>
+          <div style="flex:1;min-width:240px">
+            <div style="font-size:12px;color:var(--dim);margin-bottom:4px">全局设备 Token（留空不修改；不会回显）</div>
+            <input id="setDeviceToken" type="password" autocomplete="new-password" placeholder="写入 settings.json 的 device_token；留空保持原值"
+                   style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+          </div>
+          <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+            <input id="setDeviceTokenIntl" type="checkbox" style="width:16px;height:16px">
+            国际版启用设备 Token
+          </label>
+        </div>
+        <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">
+          <div style="font-size:13px;font-weight:600;margin-bottom:6px">按号 HTTP 推送（可选）</div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+            <div style="flex:1;min-width:160px">
+              <div style="font-size:12px;color:var(--dim);margin-bottom:4px">账号 UID</div>
+              <input id="setDeviceTokenUid" type="text" placeholder="目标账号 UID"
+                     style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+            </div>
+            <div style="flex:1;min-width:180px">
+              <div style="font-size:12px;color:var(--dim);margin-bottom:4px">设备 Token</div>
+              <input id="setDeviceTokenAccountToken" type="password" autocomplete="new-password" placeholder="仅本次提交，不落盘明文"
+                     style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+            </div>
+            <div style="width:120px">
+              <div style="font-size:12px;color:var(--dim);margin-bottom:4px">TTL（秒）</div>
+              <input id="setDeviceTokenAccountTtl" type="number" min="0" step="60" value="600"
+                     style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+            </div>
+            <button class="sec" onclick="pushDeviceTokenAccount(this)">推送该号</button>
+            <button class="sec" onclick="clearDeviceTokenAccountByUid(this)">清空该号推送</button>
+          </div>
+        </div>
+        <div id="setDeviceTokenFeederBox" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap">
+            <div style="font-size:13px;font-weight:600">Windows 本机自动供给器 <em id="setDeviceTokenFeederState"></em></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <label style="display:flex;align-items:center;gap:6px;font-size:13px">
+                <input id="setDeviceTokenFeederEnabled" type="checkbox" style="width:16px;height:16px">
+                启用自动供给
+              </label>
+              <button class="sec" id="btnDetectLocalSdk" onclick="detectLocalDeviceTokenSdk(this)">探测 SDK</button>
+              <button class="sec" id="btnRefreshLocalSdk" onclick="refreshLocalDeviceTokenFeeder(this)">立即刷新</button>
+              <button id="btnSaveLocalFeeder" onclick="saveDeviceTokenFeeder(this)">保存供给器</button>
+            </div>
+          </div>
+          <div style="font-size:12px;color:var(--dim);margin-top:6px;line-height:1.6">
+            仅扫描本机已合法安装的官方 WorkBuddy / CLI / VSCode 客户端（不内置闭源二进制），按设定间隔在隔离子进程刷新并写入双内核共享状态（优先级低于按号推送与 <code>device_token_file</code>）。默认关闭；Linux/容器下不可用。
+          </div>
+          <div id="setDeviceTokenFeederMeta" style="font-size:12px;color:var(--dim);line-height:1.6;margin-top:6px"></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:10px">
+            <div>
+              <div style="font-size:12px;color:var(--dim);margin-bottom:4px">客户端</div>
+              <select id="setDeviceTokenFeederClient"
+                      style="background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+                <option value="workbuddy">WorkBuddy 桌面端</option>
+                <option value="cli">CodeBuddy CLI</option>
+                <option value="vscode">VSCode 插件</option>
+              </select>
+            </div>
+            <div>
+              <div style="font-size:12px;color:var(--dim);margin-bottom:4px">刷新间隔（秒，60–1800）</div>
+              <input id="setDeviceTokenFeederInterval" type="number" min="60" max="1800" step="30" value="240"
+                     style="width:130px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+            </div>
+            <div>
+              <div style="font-size:12px;color:var(--dim);margin-bottom:4px">令牌 TTL（秒，120–86400）</div>
+              <input id="setDeviceTokenFeederTtl" type="number" min="120" max="86400" step="60" value="900"
+                     style="width:130px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+            </div>
+            <div style="flex:1;min-width:220px">
+              <div style="font-size:12px;color:var(--dim);margin-bottom:4px">可选手动指定 SDK 目录（留空自动探测）</div>
+              <input id="setDeviceTokenFeederSdkDir" type="text" placeholder="留空自动探测"
+                     style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section data-settings-group="scheduling">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
@@ -7405,6 +7673,35 @@ body :is(section,.gw-summary,.realm-card,.main-page.page-nav-on>.page-sidebar){b
       <button id="btnRefreshCreditsDetail" class="sec" onclick="reloadCreditsDetail(this)">刷新明细</button>
       <span style="flex:1"></span>
       <button class="sec" onclick="closeCreditsDetail()">关闭</button>
+    </div>
+  </div>
+</div>
+<div class="modal-mask" id="acctDeviceTokenModal" onclick="if(event.target===this) closeAccountDeviceTokenModal()">
+  <div class="modal" role="dialog" aria-modal="true" style="width:min(620px,100%)">
+    <div class="modal-hd">
+      <h2 id="acctDevTokTitle">账号设备令牌</h2>
+      <button class="modal-x" onclick="closeAccountDeviceTokenModal()" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-bd">
+      <input type="hidden" id="acctDevTokUid">
+      <div style="padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <span style="font-weight:600;color:var(--fg)">外部设备令牌（X-Device-Token）</span>
+          <span id="acctDevTokBadge" style="font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--dim)">检测中…</span>
+        </div>
+        <div id="acctDevTokSummary" style="font-size:12px;color:var(--dim);margin-top:4px;line-height:1.6">正在检查该账号命中来源…</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
+          <button type="button" class="sec mini" id="acctDevTokCheckBtn" onclick="checkAccountDeviceToken()">立即检查</button>
+          <button type="button" class="sec mini" id="acctDevTokCopyCurlBtn" onclick="copyAccountDeviceTokenCurl()">复制按号推送 curl</button>
+          <button type="button" class="sec mini" id="acctDevTokClearBtn" onclick="clearAccountDeviceToken(this)" hidden>清空该号推送</button>
+        </div>
+      </div>
+      <p class="hint" style="margin:10px 0 0;font-size:12px;line-height:1.6">
+        面板只显示脱敏后的来源、前缀、长度与状态，不会回显 token 本体。按号推送的 curl 模板使用占位符，不包含真实密钥。
+      </p>
+    </div>
+    <div class="modal-ft">
+      <button class="sec" onclick="closeAccountDeviceTokenModal()">关闭</button>
     </div>
   </div>
 </div>
@@ -10025,6 +10322,7 @@ function accountRow(a){
           ? '<button class="bad mini" onclick="openLoginModal(&quot;' + realmAttr + '&quot;)" title="凭证已失效，点击重新扫码授权并自动更新该账号">重新登录</button>'
           : '<button class="sec mini" onclick="refreshOne(&quot;' + uidAttr + '&quot;, this)">刷新凭证</button>')
     +     '<button class="sec mini" onclick="syncProfile(&quot;' + uidAttr + '&quot;, this)" title="从 Web 控制台同步最新昵称（改名后免重登）">同步昵称</button>'
+    +     '<button class="sec mini" onclick="openAccountDeviceTokenModal(&quot;' + uidAttr + '&quot;)" title="检查/清空该账号的外部设备令牌（X-Device-Token）">设备令牌</button>'
     +   '</div>'
     +   '<div class="acct-actions-row">'
     +     '<span class="id-btn-label">出站身份：</span>'
@@ -13596,6 +13894,13 @@ async function loadSettings(showToast){
         headerTimeoutState.textContent = headerTimeoutDefault ? '(默认 120 秒)' : '(' + headerTimeout + ' 秒)';
         headerTimeoutState.style.color = headerTimeoutDefault ? 'var(--dim)' : 'var(--accent2)';
       }
+      // 设备 Token 与 Windows 本机自动供给器：状态来自 /settings 的运行时视图，
+      // 路径与开关来自 upstream。旧后端不返回这些字段时按未配置渲染，不抛异常。
+      const dtView = (data && typeof data.runtime_settings_view === 'object' && data.runtime_settings_view)
+        ? data.runtime_settings_view : data;
+      applyDeviceTokenUpstream(data.upstream);
+      applyDeviceTokenStatus(dtView && dtView.device_token_status);
+      applyDeviceTokenFeeder(dtView && dtView.device_token_feeder);
       const logDbEnabled = data.log_db_enabled === true;
       const logDbEnabledInput = document.getElementById('setLogDbEnabled');
       if(logDbEnabledInput) logDbEnabledInput.checked = logDbEnabled;
@@ -15001,6 +15306,624 @@ async function saveHeaderTimeout(btn){
     await postJSON('/settings/save', {upstream: {header_timeout_seconds: value}});
     toast('已保存：上游响应头超时 ' + value + ' 秒', 'ok');
     loadSettings();
+  } catch(e) {
+    toast('保存失败: ' + e.message, 'bad');
+  } finally {
+    if(btn) btn.disabled = false;
+  }
+}
+
+/* ---- 设备 Token（X-Device-Token）与 Windows 本机自动供给器 ----
+   面板只展示脱敏后的来源、前缀、长度与状态；token 本体从不回显，也不写进
+   任何 DOM 属性。所有请求复用面板会话（authHeaders → X-Panel-Token）。 */
+async function deviceTokenReadJson(r){
+  let parsed = {};
+  if(r && typeof r.text === 'function'){
+    try {
+      const t = await r.text();
+      parsed = t ? JSON.parse(t) : {};
+    } catch(e) { parsed = {}; }
+  } else if(r && typeof r.json === 'function'){
+    try { parsed = await r.json(); } catch(e) { parsed = {}; }
+  }
+  return (parsed && typeof parsed === 'object') ? parsed : {};
+}
+
+async function deviceTokenRequest(url, method, body){
+  const opts = {method: method || 'GET', headers: authHeaders()};
+  if(body !== undefined){
+    opts.headers = authHeaders({'Content-Type': 'application/json'});
+    opts.body = JSON.stringify(body);
+  }
+  const r = await fetch(url, opts);
+  const parsed = await deviceTokenReadJson(r);
+  if(r.status === 401 || r.status === 403){ panelSessionLost(); throw new Error('unauthorized'); }
+  if(!r.ok) throw new Error((parsed && parsed.error && parsed.error.message) || r.status);
+  return parsed;
+}
+
+function deviceTokenPill(text, color){
+  return '<span class="badge mini" style="border:1px solid ' + color + ';color:' + color + '">'
+    + esc(String(text == null ? '' : text)) + '</span>';
+}
+
+function applyDeviceTokenUpstream(cfg){
+  cfg = (cfg && typeof cfg === 'object') ? cfg : {};
+  const fileInput = document.getElementById('setDeviceTokenFile');
+  if(fileInput && typeof cfg.device_token_file === 'string') fileInput.value = cfg.device_token_file;
+  const intlInput = document.getElementById('setDeviceTokenIntl');
+  if(intlInput && typeof cfg.device_token_intl === 'boolean') intlInput.checked = cfg.device_token_intl;
+}
+
+function applyDeviceTokenStatus(status){
+  const hasStatus = !!(status && typeof status === 'object' && Object.keys(status).length > 0);
+  status = hasStatus ? status : {};
+  const rawSource = String(status.source || '').toLowerCase();
+  const source = ['literal', 'file', 'directory', 'push'].indexOf(rawSource) !== -1 ? rawSource : 'none';
+  const length = Number(status.length) || 0;
+  const loaded = status.loaded === true;
+  const ready = status.ready === true || loaded;
+  const stale = status.stale === true;
+  const pushedCount = Number(status.pushed_accounts) || 0;
+  const tokenPrefix = typeof status.token_prefix === 'string' ? status.token_prefix : '';
+  const configuredFile = typeof status.configured_file === 'string' ? status.configured_file : '';
+  const intlEnabled = status.intl_enabled === true;
+
+  if(hasStatus){
+    const fileInput = document.getElementById('setDeviceTokenFile');
+    if(fileInput && typeof status.configured_file === 'string') fileInput.value = configuredFile;
+    const intlInput = document.getElementById('setDeviceTokenIntl');
+    if(intlInput && typeof status.intl_enabled === 'boolean') intlInput.checked = intlEnabled;
+  }
+
+  const state = document.getElementById('setDeviceTokenState');
+  if(state){
+    if(!hasStatus || source === 'none'){
+      state.textContent = '(未配置)';
+      state.style.color = 'var(--dim)';
+    } else if(source === 'directory'){
+      state.textContent = loaded
+        ? ('(按号目录 · 默认 ' + length + ' 字符' + (pushedCount ? ' · 推送 ' + pushedCount + ' 号' : '') + ')')
+        : ('(按号目录' + (pushedCount ? ' · 推送 ' + pushedCount + ' 号' : ' · 已就绪') + ')');
+      state.style.color = 'var(--accent2)';
+    } else if(source === 'push'){
+      const parts = [];
+      if(loaded) parts.push('全局 ' + length + ' 字符' + (stale ? ' · 已陈旧' : ''));
+      if(pushedCount) parts.push('按号 ' + pushedCount + ' 个');
+      state.textContent = parts.length ? ('(HTTP 推送 · ' + parts.join(' · ') + ' · 已脱敏)') : '(HTTP 推送)';
+      state.style.color = stale ? 'var(--warn)' : 'var(--accent2)';
+    } else if(source === 'literal'){
+      state.textContent = loaded
+        ? ('(全局兜底 · ' + length + ' 字符 · 已脱敏)')
+        : '(全局兜底)';
+      state.style.color = loaded ? 'var(--warn)' : 'var(--dim)';
+    } else if(source === 'file'){
+      state.textContent = loaded
+        ? ('(已加载 · ' + length + ' 字符 · 已脱敏)')
+        : '(文件未加载)';
+      state.style.color = loaded ? 'var(--accent2)' : 'var(--warn)';
+    } else {
+      state.textContent = '(未配置)';
+      state.style.color = 'var(--dim)';
+    }
+  }
+
+  const meta = document.getElementById('setDeviceTokenMeta');
+  if(meta){
+    if(!hasStatus || source === 'none'){
+      meta.textContent = '未配置设备 token，桌面端不会发送 X-Device-Token。支持单文件、按号目录或 PUT /settings/device-token 推送。';
+    } else if(source === 'directory'){
+      meta.textContent = '目录模式：按 <目录>/<uid>.txt 读取，缺号严格不回退全局；登录发起读取 default.txt。';
+    } else if(source === 'push'){
+      meta.textContent = '来源：HTTP 推送（保存于 .wb-device-tokens.state，双内核 5s 热读）；值已脱敏。'
+        + (stale ? ' 全局推送已超过 5 分钟未更新，请检查 feeder。' : '')
+        + (pushedCount ? ' 按号推送：' + pushedCount + ' 个。' : '');
+    } else if(source === 'literal'){
+      meta.textContent = '来源：settings.json 中的 device_token 全局兜底；配置了文件/目录或推送时优先级更高。';
+    } else if(source === 'file' && loaded){
+      meta.textContent = '来源：文件（双内核 5s 热读，上限 128KB）；值已脱敏，只显示长度与加载状态。';
+    } else if(source === 'file'){
+      meta.textContent = '文件路径已配置，但当前没有读到有效内容（需单行可见 ASCII 且 ≤ 128KB）；请检查路径、权限和内容。';
+    } else {
+      meta.textContent = '未配置设备 token，桌面端不会发送 X-Device-Token。支持单文件、按号目录或 PUT /settings/device-token 推送。';
+    }
+  }
+
+  const badges = document.getElementById('setDeviceTokenBadges');
+  if(badges){
+    const pills = [];
+    if(!hasStatus || source === 'none'){
+      pills.push(deviceTokenPill('未配置', 'var(--dim)'));
+    } else if(stale){
+      pills.push(deviceTokenPill('已陈旧', 'var(--warn)'));
+    } else if(ready){
+      pills.push(deviceTokenPill('已就绪', 'var(--accent2)'));
+    } else {
+      pills.push(deviceTokenPill('未就绪', 'var(--warn)'));
+    }
+    const modeRaw = String(status.mode || source || 'none');
+    const modeLabel = {directory: '按号目录', file: '单文件', push: 'HTTP 推送', literal: '全局静态', none: '无'}[modeRaw] || modeRaw;
+    pills.push(deviceTokenPill('模式：' + modeLabel, 'var(--dim)'));
+    if(tokenPrefix){
+      pills.push(deviceTokenPill(tokenPrefix + ' (' + length + 'B)', 'var(--dim)'));
+    } else if(hasStatus){
+      pills.push(deviceTokenPill('长度：' + length + 'B', 'var(--dim)'));
+    }
+    if(pushedCount > 0) pills.push(deviceTokenPill('按号推送：' + pushedCount, 'var(--accent2)'));
+    if(configuredFile) pills.push(deviceTokenPill('文件：' + configuredFile, 'var(--dim)'));
+    if(Number(status.expires_at) > 0){
+      const dt = new Date(Number(status.expires_at) * 1000);
+      pills.push(deviceTokenPill('TTL 至 ' + dt.toLocaleTimeString(), 'var(--dim)'));
+    }
+    pills.push(deviceTokenPill(intlEnabled ? '国际版：已开启' : '国际版：默认关闭', intlEnabled ? 'var(--accent2)' : 'var(--dim)'));
+    badges.innerHTML = pills.join('');
+  }
+
+  const clearGlobal = document.getElementById('btnClearDeviceTokenPushes');
+  // 只有全局推送真的存在（loaded=true）时才提供「清空全局」；仅有按号推送时
+  // 由「清空全部」负责，避免按钮文案和实际影响范围对不上。
+  if(clearGlobal) clearGlobal.hidden = !(source === 'push' && loaded);
+  const clearAll = document.getElementById('btnClearAllDeviceTokenPushes');
+  if(clearAll) clearAll.hidden = !(pushedCount > 0 || source === 'push' || status.mode === 'push');
+}
+
+function applyDeviceTokenFeeder(cfg){
+  const hasCfg = !!(cfg && typeof cfg === 'object' && Object.keys(cfg).length > 0);
+  cfg = hasCfg ? cfg : {};
+  const enabled = cfg.enabled === true;
+  const interval = Math.max(60, Math.min(1800, parseInt(cfg.interval_seconds, 10) || 240));
+  const ttl = Math.max(120, Math.min(86400, parseInt(cfg.ttl_seconds, 10) || 900));
+  const sdkDir = typeof cfg.sdk_dir === 'string' ? cfg.sdk_dir : '';
+  const client = (typeof cfg.client === 'string' && ['workbuddy', 'cli', 'vscode'].indexOf(cfg.client) !== -1)
+    ? cfg.client : 'workbuddy';
+  const enEl = document.getElementById('setDeviceTokenFeederEnabled');
+  const intEl = document.getElementById('setDeviceTokenFeederInterval');
+  const ttlEl = document.getElementById('setDeviceTokenFeederTtl');
+  const dirEl = document.getElementById('setDeviceTokenFeederSdkDir');
+  const clientEl = document.getElementById('setDeviceTokenFeederClient');
+  if(enEl) enEl.checked = enabled;
+  if(intEl) intEl.value = String(interval);
+  if(ttlEl) ttlEl.value = String(ttl);
+  if(dirEl) dirEl.value = sdkDir;
+  if(clientEl) clientEl.value = client;
+
+  const stateEl = document.getElementById('setDeviceTokenFeederState');
+  if(stateEl){
+    if(hasCfg && cfg.supported === false){
+      stateEl.textContent = '(当前平台不支持)';
+      stateEl.style.color = 'var(--warn)';
+    } else if(cfg.state === 'ok' && enabled){
+      stateEl.textContent = '(已启用 · 已刷新 ' + (Number(cfg.last_length) || 0) + 'B)';
+      stateEl.style.color = 'var(--accent2)';
+    } else if(cfg.state === 'error' || cfg.state === 'unavailable'){
+      stateEl.textContent = enabled ? '(已启用 · 待排查)' : '(不可用)';
+      stateEl.style.color = 'var(--warn)';
+    } else if(enabled){
+      stateEl.textContent = '(已启用 · 等待首轮刷新)';
+      stateEl.style.color = 'var(--accent2)';
+    } else {
+      stateEl.textContent = '(默认关闭)';
+      stateEl.style.color = 'var(--dim)';
+    }
+  }
+
+  const metaEl = document.getElementById('setDeviceTokenFeederMeta');
+  if(metaEl){
+    const parts = [];
+    if(!hasCfg){
+      parts.push('本机自动供给器状态不可用。');
+    } else if(cfg.supported === false){
+      parts.push('当前平台不支持本机自动供给：' + (cfg.reason || '仅支持 Windows 本机官方 WorkBuddy 客户端'));
+    } else if(cfg.found === true){
+      const ver = cfg.detected_app_version ? ('WorkBuddy ' + cfg.detected_app_version) : '官方 SDK';
+      const variant = cfg.detected_variant ? (' · ' + cfg.detected_variant) : '';
+      const rt = cfg.detected_runtime_kind === 'electron' ? 'Electron Node'
+        : (cfg.detected_runtime_kind === 'node' ? '系统 Node' : '无运行时');
+      parts.push('已检测到：' + ver + variant + '（' + rt + '）');
+      if(cfg.detected_sdk_dir) parts.push('SDK 目录：' + cfg.detected_sdk_dir);
+    } else if(cfg.reason){
+      parts.push('检测结果：' + cfg.reason);
+    } else {
+      parts.push('点击「探测 SDK」确认本机官方 WorkBuddy 是否可用。');
+    }
+    if(hasCfg && cfg.client) parts.push('客户端：' + cfg.client);
+    if(hasCfg && Number(cfg.last_ok_at) > 0){
+      const dt = new Date(Number(cfg.last_ok_at) * 1000);
+      parts.push('上次成功：' + dt.toLocaleTimeString()
+        + '（' + (cfg.last_prefix || '') + ' ' + (Number(cfg.last_length) || 0) + 'B）');
+    }
+    if(hasCfg && cfg.last_error) parts.push('最近异常：' + cfg.last_error);
+    if(hasCfg && Number(cfg.next_run_at) > 0){
+      const ndt = new Date(Number(cfg.next_run_at) * 1000);
+      parts.push('下次刷新：' + ndt.toLocaleTimeString());
+    }
+    metaEl.textContent = parts.join(' ｜ ');
+  }
+}
+
+async function refreshDeviceTokenStatus(btn){
+  if(btn) btn.disabled = true;
+  try {
+    const res = await getJSON('/settings/device-token');
+    const status = (res && res.device_token_status) ? res.device_token_status : res;
+    applyDeviceTokenStatus(status);
+    toast('设备 token 状态已刷新', 'ok');
+  } catch(e) {
+    toast('刷新失败: ' + e.message, 'bad');
+  } finally {
+    if(btn) btn.disabled = false;
+  }
+}
+
+async function reloadDeviceToken(btn){
+  if(btn) btn.disabled = true;
+  try {
+    const res = await postJSON('/settings/device-token/reload', {});
+    const status = (res && res.device_token_status) || {};
+    applyDeviceTokenStatus(status);
+    if(status.loaded === true){
+      toast('设备 token 已重新加载', 'ok');
+    } else {
+      toast('设备 token 未加载，请检查文件路径和内容', 'warn');
+    }
+  } catch(e) {
+    toast('重新加载失败: ' + e.message, 'bad');
+  } finally {
+    if(btn) btn.disabled = false;
+  }
+}
+
+async function copyDeviceTokenCurl(){
+  const origin = (typeof location !== 'undefined' && location.origin) ? location.origin : 'http://127.0.0.1:8788';
+  const cmd = 'curl -fsS -X PUT "' + origin + '/settings/device-token"'
+    + ' -H "Authorization: Bearer <API_KEY>" -H "Content-Type: application/json"'
+    + ' -d \'{"token":"<token>","ttl_seconds":600}\'';
+  try {
+    await writeClipboard(cmd);
+    toast('已复制推送命令模板（不含真实密钥）', 'ok');
+  } catch(e) {
+    toast('复制失败，请手动复制', 'warn');
+  }
+}
+
+async function clearDeviceTokenPushes(btn, all){
+  const msg = all ? '确定清空全局和全部按号 HTTP 推送的设备令牌吗？' : '确定清空全局 HTTP 推送的设备令牌吗？';
+  if(typeof confirm === 'function' && !confirm(msg)) return;
+  if(btn) btn.disabled = true;
+  try {
+    const res = await deviceTokenRequest(all ? '/settings/device-token?all=1' : '/settings/device-token', 'DELETE');
+    if(res && res.device_token_status){
+      applyDeviceTokenStatus(res.device_token_status);
+    } else {
+      loadSettings();
+    }
+    toast(all ? '已清空全部推送设备令牌' : '已清空全局推送设备令牌', 'ok');
+  } catch(e) {
+    toast('清空失败: ' + e.message, 'bad');
+  } finally {
+    if(btn) btn.disabled = false;
+  }
+}
+
+async function saveDeviceTokenSettings(btn){
+  const fileEl = document.getElementById('setDeviceTokenFile');
+  const tokenEl = document.getElementById('setDeviceToken');
+  const intlEl = document.getElementById('setDeviceTokenIntl');
+  const payload = {
+    device_token_file: String(fileEl && fileEl.value || '').trim(),
+    device_token_intl: !!(intlEl && intlEl.checked),
+  };
+  const token = String(tokenEl && tokenEl.value || '').trim();
+  // 空白表示「保持已存值」，不要把后端保存的 token 覆盖成空串。
+  if(token) payload.device_token = token;
+  if(btn) btn.disabled = true;
+  try {
+    const res = await postJSON('/settings/save', {upstream: payload});
+    if(res && res.device_token_status) applyDeviceTokenStatus(res.device_token_status);
+    if(res && res.device_token_feeder) applyDeviceTokenFeeder(res.device_token_feeder);
+    if(tokenEl) tokenEl.value = '';
+    if(!(res && res.device_token_status)) loadSettings();
+    toast('设备 Token 设置已保存', 'ok');
+  } catch(e) {
+    toast('保存失败: ' + e.message, 'bad');
+  } finally {
+    if(btn) btn.disabled = false;
+  }
+}
+
+async function clearStoredDeviceToken(btn){
+  if(typeof confirm === 'function'
+     && !confirm('确定清除已保存的全局静态设备 Token 吗？')) return;
+  if(btn) btn.disabled = true;
+  try {
+    // 显式提交空串才会清掉 settings.json 里已存的 device_token；
+    // 普通「保存」留空仍然表示保持原值。
+    const res = await postJSON('/settings/save', {upstream: {device_token: ''}});
+    const tokenEl = document.getElementById('setDeviceToken');
+    if(tokenEl) tokenEl.value = '';
+    if(res && res.device_token_status) applyDeviceTokenStatus(res.device_token_status);
+    if(res && res.device_token_feeder) applyDeviceTokenFeeder(res.device_token_feeder);
+    if(!(res && res.device_token_status)) await refreshDeviceTokenStatus();
+    toast('已清除已存静态设备 Token', 'ok');
+  } catch(e) {
+    toast('清除失败: ' + e.message, 'bad');
+  } finally {
+    if(btn) btn.disabled = false;
+  }
+}
+
+async function pushDeviceTokenAccount(btn){
+  const uidEl = document.getElementById('setDeviceTokenUid');
+  const uid = String(uidEl && uidEl.value || '').trim();
+  const tokenEl = document.getElementById('setDeviceTokenAccountToken');
+  const token = String(tokenEl && tokenEl.value || '').trim();
+  const ttlEl = document.getElementById('setDeviceTokenAccountTtl');
+  const ttlRaw = Math.floor(Number(ttlEl && ttlEl.value));
+  const ttl = (isFinite(ttlRaw) && ttlRaw > 0) ? ttlRaw : 0;
+  if(!uid){ toast('请填写账号 UID', 'bad'); return; }
+  if(!token){ toast('请填写账号 UID 和设备 Token', 'bad'); return; }
+  if(btn) btn.disabled = true;
+  try {
+    const res = await deviceTokenRequest('/settings/device-token/accounts/' + encodeURIComponent(uid), 'PUT',
+      {token: token, ttl_seconds: ttl});
+    if(res && res.device_token_status) applyDeviceTokenStatus(res.device_token_status);
+    if(tokenEl) tokenEl.value = '';
+    toast('已推送该账号的设备令牌', 'ok');
+  } catch(e) {
+    toast('推送失败: ' + e.message, 'bad');
+  } finally {
+    if(btn) btn.disabled = false;
+  }
+}
+
+async function clearDeviceTokenAccountByUid(btn){
+  const uidEl = document.getElementById('setDeviceTokenUid');
+  const uid = String(uidEl && uidEl.value || '').trim();
+  if(!uid){ toast('请填写账号 UID', 'bad'); return; }
+  if(typeof confirm === 'function' && !confirm('确定清除该账号的按号推送设备令牌吗？')) return;
+  if(btn) btn.disabled = true;
+  try {
+    const res = await deviceTokenRequest('/settings/device-token/accounts/' + encodeURIComponent(uid), 'DELETE');
+    if(res && res.device_token_status) applyDeviceTokenStatus(res.device_token_status);
+    toast('已清除该账号的推送设备令牌', 'ok');
+  } catch(e) {
+    toast('清除失败: ' + e.message, 'bad');
+  } finally {
+    if(btn) btn.disabled = false;
+  }
+}
+
+/* ---- 账号设备令牌弹窗（账号行「设备令牌」入口）---- */
+function openAccountDeviceTokenModal(uid){
+  uid = String(uid || '').trim();
+  if(!uid) return;
+  const acct = (window.ACCOUNTS || []).find(function(a){ return a && a.uid === uid; });
+  const uidEl = document.getElementById('acctDevTokUid');
+  if(uidEl) uidEl.value = uid;
+  const titleEl = document.getElementById('acctDevTokTitle');
+  if(titleEl){
+    const name = acct ? (acct.nickname || uid.slice(0, 8)) : uid.slice(0, 8);
+    titleEl.textContent = '账号设备令牌 · ' + name;
+  }
+  const badge = document.getElementById('acctDevTokBadge');
+  if(badge){
+    badge.textContent = '检测中…';
+    badge.style.color = 'var(--dim)';
+    badge.style.borderColor = 'var(--line)';
+  }
+  const summary = document.getElementById('acctDevTokSummary');
+  if(summary) summary.textContent = '正在检查该账号命中来源…';
+  const clearBtn = document.getElementById('acctDevTokClearBtn');
+  if(clearBtn) clearBtn.hidden = true;
+  const modal = document.getElementById('acctDeviceTokenModal');
+  if(modal && modal.classList) modal.classList.add('show');
+  return checkAccountDeviceToken(uid);
+}
+
+function closeAccountDeviceTokenModal(){
+  const modal = document.getElementById('acctDeviceTokenModal');
+  if(modal && modal.classList) modal.classList.remove('show');
+}
+
+function renderAccountDeviceToken(status){
+  const badge = document.getElementById('acctDevTokBadge');
+  const summary = document.getElementById('acctDevTokSummary');
+  const clearBtn = document.getElementById('acctDevTokClearBtn');
+  if(!status || typeof status !== 'object'){
+    if(badge){
+      badge.textContent = '未知';
+      badge.style.color = 'var(--warn)';
+      badge.style.borderColor = 'var(--warn)';
+    }
+    if(summary) summary.textContent = '未能读取设备令牌状态';
+    if(clearBtn) clearBtn.hidden = true;
+    return;
+  }
+  const srcNames = {
+    account_push: '按号 HTTP 推送',
+    directory: '按号目录',
+    file: '全局文件',
+    global_push: '全局 HTTP 推送',
+    account_saved: '账号已存 deviceToken',
+    literal: '全局静态兜底',
+    none: '未命中来源',
+  };
+  let label = '未配置';
+  let color = 'var(--dim)';
+  if(status.allowed === false){
+    label = '国际版默认关';
+  } else if(status.stale === true){
+    label = '已陈旧';
+    color = 'var(--warn)';
+  } else if(status.ready === true){
+    label = '已就绪';
+    color = 'var(--accent2)';
+  } else if(status.effective_source && status.effective_source !== 'none'){
+    label = '未就绪';
+    color = 'var(--warn)';
+  }
+  if(badge){
+    badge.textContent = label;
+    badge.style.color = color;
+    badge.style.borderColor = color;
+  }
+  if(summary){
+    const parts = [];
+    parts.push('来源：' + (srcNames[status.effective_source] || status.effective_source || '未知'));
+    if(status.realm) parts.push('区域：' + (status.realm === 'cn' ? '国内版' : '国际版'));
+    if(status.product) parts.push('产品：' + status.product);
+    parts.push('就绪：' + (status.ready === true ? '是' : '否'));
+    if(status.token_prefix){
+      parts.push(status.token_prefix + ' (' + (Number(status.length) || 0) + 'B)');
+    } else {
+      parts.push('长度：' + (Number(status.length) || 0) + 'B');
+    }
+    if(Number(status.expires_at) > 0){
+      parts.push('TTL 至 ' + new Date(Number(status.expires_at) * 1000).toLocaleTimeString());
+    }
+    if(status.has_account_push !== undefined){
+      parts.push('按号推送：' + (status.has_account_push === true ? '已推送' : '未推送'));
+    }
+    if(status.has_account_saved !== undefined){
+      parts.push('账号已存 deviceToken：' + (status.has_account_saved === true ? '已保存' : '未保存'));
+    }
+    if(status.blocked_reason) parts.push('阻断原因：' + status.blocked_reason);
+    if(status.hint) parts.push(String(status.hint));
+    summary.textContent = parts.join(' · ');
+  }
+  if(clearBtn) clearBtn.hidden = status.has_account_push !== true;
+}
+
+async function checkAccountDeviceToken(explicitUid){
+  let uid = String(explicitUid || '').trim();
+  if(!uid){
+    const uidEl = document.getElementById('acctDevTokUid');
+    uid = String(uidEl && uidEl.value || '').trim();
+  }
+  if(!uid) return;
+  try {
+    const r = await fetch('/settings/device-token/accounts/' + encodeURIComponent(uid),
+      {cache: 'no-store', headers: authHeaders()});
+    const data = await deviceTokenReadJson(r);
+    if(r.status === 401 || r.status === 403){ panelSessionLost(); throw new Error('unauthorized'); }
+    if(!r.ok) throw new Error((data && data.error && data.error.message) || ('HTTP ' + r.status));
+    const cur = document.getElementById('acctDevTokUid');
+    if(cur && String(cur.value || '').trim() !== uid) return;
+    renderAccountDeviceToken(data);
+  } catch(e) {
+    const badge = document.getElementById('acctDevTokBadge');
+    const summary = document.getElementById('acctDevTokSummary');
+    if(badge){
+      badge.textContent = '检查失败';
+      badge.style.color = 'var(--bad)';
+      badge.style.borderColor = 'var(--bad)';
+    }
+    if(summary) summary.textContent = '检查失败: ' + (e && e.message ? e.message : String(e));
+  }
+}
+
+async function copyAccountDeviceTokenCurl(){
+  const uidEl = document.getElementById('acctDevTokUid');
+  const uid = String(uidEl && uidEl.value || '').trim();
+  const uidPath = uid ? encodeURIComponent(uid) : '<uid>';
+  const origin = (typeof location !== 'undefined' && location.origin) ? location.origin : 'http://127.0.0.1:8788';
+  const cmd = 'curl -fsS -X PUT "' + origin + '/settings/device-token/accounts/' + uidPath + '"'
+    + ' -H "Authorization: Bearer <API_KEY>" -H "Content-Type: application/json"'
+    + ' -d \'{"token":"<token>","ttl_seconds":600}\'';
+  try {
+    await writeClipboard(cmd);
+    toast('已复制按号推送 curl（不含真实密钥）', 'ok');
+  } catch(e) {
+    toast('复制失败，请手动复制', 'warn');
+  }
+}
+
+async function clearAccountDeviceToken(btn){
+  const uidEl = document.getElementById('acctDevTokUid');
+  const uid = String(uidEl && uidEl.value || '').trim();
+  if(!uid) return;
+  if(typeof confirm === 'function' && !confirm('确定清除该账号的按号推送设备令牌吗？')) return;
+  if(btn) btn.disabled = true;
+  try {
+    const res = await deviceTokenRequest('/settings/device-token/accounts/' + encodeURIComponent(uid), 'DELETE');
+    if(res && res.device_token_status) applyDeviceTokenStatus(res.device_token_status);
+    toast('已清除该账号的推送设备令牌', 'ok');
+    await checkAccountDeviceToken(uid);
+  } catch(e) {
+    toast('清除失败: ' + (e && e.message ? e.message : String(e)), 'bad');
+  } finally {
+    if(btn) btn.disabled = false;
+  }
+}
+
+async function detectLocalDeviceTokenSdk(btn){
+  if(btn) btn.disabled = true;
+  try {
+    const res = await postJSON('/settings/device-token/feeder/detect', {});
+    const st = (res && res.device_token_feeder) || {};
+    applyDeviceTokenFeeder(st);
+    if(st.found === true){
+      toast('已检测到本机官方 SDK' + (st.detected_app_version ? (' (' + st.detected_app_version + ')') : ''), 'ok');
+    } else {
+      toast(st.reason || '未检测到可用的本机官方 SDK', 'warn');
+    }
+  } catch(e) {
+    toast('检测失败: ' + e.message, 'bad');
+  } finally {
+    if(btn) btn.disabled = false;
+  }
+}
+
+async function refreshLocalDeviceTokenFeeder(btn){
+  if(btn) btn.disabled = true;
+  try {
+    const res = await postJSON('/settings/device-token/feeder/refresh', {});
+    if(res && res.device_token_feeder) applyDeviceTokenFeeder(res.device_token_feeder);
+    if(res && res.device_token_status) applyDeviceTokenStatus(res.device_token_status);
+    if(res && res.ok === true){
+      const len = (res.device_token_feeder && res.device_token_feeder.last_length) || 0;
+      toast('本机自动供给刷新成功（' + len + 'B）', 'ok');
+    } else {
+      toast('刷新失败: ' + ((res && res.error) || '请检查本机 SDK 状态'), 'warn');
+    }
+  } catch(e) {
+    toast('刷新失败: ' + e.message, 'bad');
+  } finally {
+    if(btn) btn.disabled = false;
+  }
+}
+
+async function saveDeviceTokenFeeder(btn){
+  const enEl = document.getElementById('setDeviceTokenFeederEnabled');
+  const intEl = document.getElementById('setDeviceTokenFeederInterval');
+  const ttlEl = document.getElementById('setDeviceTokenFeederTtl');
+  const dirEl = document.getElementById('setDeviceTokenFeederSdkDir');
+  const clientEl = document.getElementById('setDeviceTokenFeederClient');
+  const interval = Math.floor(Number(intEl && intEl.value));
+  const ttl = Math.floor(Number(ttlEl && ttlEl.value));
+  if(!isFinite(interval) || interval < 60 || interval > 1800){
+    toast('刷新间隔必须是 60~1800 的整数（秒）', 'bad');
+    return;
+  }
+  if(!isFinite(ttl) || ttl < 120 || ttl > 86400){
+    toast('令牌 TTL 必须是 120~86400 的整数（秒）', 'bad');
+    return;
+  }
+  let client = String(clientEl && clientEl.value || 'workbuddy').trim().toLowerCase();
+  if(['workbuddy', 'cli', 'vscode'].indexOf(client) === -1) client = 'workbuddy';
+  const payload = {
+    enabled: !!(enEl && enEl.checked),
+    interval_seconds: interval,
+    ttl_seconds: ttl,
+    sdk_dir: String(dirEl && dirEl.value || '').trim(),
+    client: client,
+  };
+  if(btn) btn.disabled = true;
+  try {
+    const res = await postJSON('/settings/save', {device_token_feeder: payload});
+    if(res && res.device_token_feeder) applyDeviceTokenFeeder(res.device_token_feeder);
+    if(res && res.device_token_status) applyDeviceTokenStatus(res.device_token_status);
+    toast(payload.enabled ? '已保存并启用本机自动供给器' : '已保存并关闭本机自动供给器', 'ok');
   } catch(e) {
     toast('保存失败: ' + e.message, 'bad');
   } finally {

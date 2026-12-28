@@ -37,6 +37,7 @@ This project is for protocol research and personal use only. Prefer the official
 - **协议与风险**：默认支持 Chat Completions、Responses API（Codex）；Anthropic Messages（Claude Code / Anthropic SDK）经协议转换且缓存兼容性尚未验证，默认禁用，仅可显式选择启用；
 - **模型目录对齐官方桌面端**：剔除补全通道与专线变体，能力与规格按桌面端宣告，上游新模型无需发版即进 `/v1/models`；
 - **设备指纹隔离 (`derive_id`)**：以账号 UID 稳定派生机器码与会话标识，同一账号不漂移、不同账号互不关联；
+- **设备令牌全链路 (`X-Device-Token`)**：五层来源（按号 HTTP 推送 > `device_token_file` 单文件/按号目录 > 全局 HTTP 推送 > 账号 `deviceToken` > 全局静态 `device_token`），国内版默认发送、国际版默认关闭；登录 / 刷新 / 对话 / 计费全链路注入，面板支持诊断、按号推送与清空，Windows 本机可选官方 turing-sdk 自动供给；
 - **账号接入**：看板点链接走浏览器 OAuth；Windows 上还能直接从运行中的桌面客户端导入（加密 token 就地解密），macOS / Linux 可手动粘贴解码密钥后导入；
 - **每日自动化**：国内版签到 / 成长与积分任务 / 猫猫旅行；国际版每日活跃打卡（真跑完网页会话）；后台调度器按 09:00 & 21:00、22:00、01:00 排程；
 - **限额护栏**：保留积分 · 每日 Token · 每日积分 · 按模型 Token 四条账号级护栏，单账号独立计数，本地 0 点解封（默认全部关闭）；
@@ -183,7 +184,7 @@ python tests/run_all.py            # 全部套件
 python tests/run_all.py realm      # 只跑名字里含 realm 的
 ```
 
-- 248 个套件：187 个 Python + 61 个 JS；JS 需要 PATH 上有 `node`，缺失时会跳过并提示。
+- 255 个套件：192 个 Python + 63 个 JS；JS 需要 PATH 上有 `node`，缺失时会跳过并提示。
 - `tests/_mobile_check.py` 是独立的 Playwright 手机/桌面布局检查器（需自行安装 Playwright），按需手动运行，不在上面的套件集里。
 - CI（`.github/workflows/tests.yml`）跑同一条命令：Ubuntu 上 python 3.9 与 3.12（3.9 是本项目声称的最低版本），Windows 上 python 3.12；推送 `v*` tag 时额外断言 **tag == 源码版本**（`-ci` 演练 tag 豁免）。
 
@@ -407,6 +408,67 @@ python wb_agents.py restore --client codex                 # 随时字节级还�
 
 ---
 
+### 16. 设备令牌（`X-Device-Token`）
+
+官方客户端会携带 Turing Shield 生成的 `X-Device-Token`（`v3:...` 设备令牌）。网关按五层优先级解析，并在登录 / 刷新 / 对话 / 计费链路上注入；国内版默认发送，国际版默认关闭（`upstream.device_token_intl=true` 显式开启），避免把多个国际版账号串到同一个设备令牌上。
+
+**五层来源（优先级从高到低）**：
+
+1. **按号 HTTP 推送**：`PUT /settings/device-token/accounts/<uid>`，落盘 `accounts/.wb-device-tokens.state`（0600，原子写入），可带 `ttl_seconds`；
+2. **`upstream.device_token_file`**：单文件，或按号目录（`<dir>/<uid>.txt` 优先、`<dir>/<uid>` 次之；目录模式下已知 uid 缺失时严格不回退到全局令牌，uid 为空时读 `default.txt` / `default`）；
+3. **全局 HTTP 推送**：`PUT /settings/device-token`；
+4. **账号凭据里的 `deviceToken`**：OAuth 登录、桌面导入或账号保存时落盘；
+5. **全局静态 `upstream.device_token`**：仅当不存在「按号推送且无全局推送」时生效（存在按号推送时不再把全局静态值兜底给其他账号）。
+
+**限制与缓存**：
+
+- 令牌必须是单行可见 ASCII（`0x21–0x7E`），长度上限 128 KiB（131072 字节）；文件与推送状态均按 5 秒 TTL 热读，`POST /settings/device-token/reload` 立即清缓存重读；
+- HTTP 推送 TTL 上限 86400 秒，最多 2048 个按号条目；过期条目在读取时自动清理；
+- 面板设置返回的 `upstream` 不包含 `device_token` 明文；诊断只返回来源、长度、前缀（前 6 字符）与过期 / 陈旧状态，完整令牌不落日志、不出接口。
+
+**注入位置**：
+
+- OAuth 登录（`auth/state` 与 `auth/token`）与账号创建：登录开始时解析并随登录态保存，登录成功写入账号 `deviceToken`；可用 `CODEBUDDY_LOGIN_DEVICE_TOKEN`（直接令牌）或 `CODEBUDDY_LOGIN_DEVICE_TOKEN_FILE`（文件路径）覆盖登录令牌，优先级高于常规五层解析，仍受区域开关约束；
+- Token 刷新、Chat Completions / Responses / Messages 对话请求与计费端点；
+- 真实 `X-Device-Token` 与派生的 `X-Machine-ID` / `X-Session-ID` 在计费链路上互斥（命中设备令牌时不再发送派生头）；官方 VSCode 非企业号在无令牌时按官方失败态发送 `X-Device-Token-Error: sdk_not_initialized`；
+- 账号导入 / 导出保留 `deviceToken` 字段；账号行「设备令牌」弹窗可查看诊断、按号推送、清空并复制 curl 模板。
+
+**设置项**（`accounts/settings.json`）：
+
+- `upstream.device_token` / `upstream.device_token_file` / `upstream.device_token_intl`：全局静态令牌、文件 / 目录路径、国际版开关（默认 `false`）；
+- `device_token_feeder`：Windows 本机官方 turing-sdk 自动供给器（默认关闭）：
+  - `enabled`（默认 `false`）、`interval_seconds`（默认 240，范围 60–1800）、`ttl_seconds`（默认 900，范围 120–86400）、`sdk_dir`（手动指定 SDK 目录）、`client`（`workbuddy` / `cli` / `vscode`，默认 `workbuddy`）；
+  - 仅在 Windows 本机自动探测官方 WorkBuddy 的 `native/turing-sdk`（优先 domestic 与 Electron 运行时），用短生命周期子进程调用 `scripts/device-token/generate.cjs`，把生成的令牌推入全局槽位；**Linux / Docker 不支持自动探测**，请使用外部脚本、Wine 伴生容器或直接 `PUT` 推送；明文令牌不写日志、不出状态接口。
+
+**独立生成脚本 `scripts/device-token/generate.cjs`**（需自行准备官方 SDK 与 Node / Electron 运行时；仓库不内置、不下载 SDK / Node / Wine，脚本只打印长度不打印令牌）：
+
+```bash
+# 写文件（国内版必须使用 domestic SDK）
+node scripts/device-token/generate.cjs --client workbuddy --sdk <domestic-sdk> --out <file>
+
+# 推送到网关（可选 --uid 按号隔离，--ttl 默认 600 秒）
+node scripts/device-token/generate.cjs --client workbuddy --sdk <domestic-sdk> \
+  --push http://127.0.0.1:8788 --api-key <key> [--uid <uid>] [--ttl 600]
+```
+
+- `--client` 支持 `workbuddy`（默认，渠道 109144 / 5.13.2）、`cli`（官方 CodeBuddy CLI 2.192.0，渠道 109137）、`vscode`（官方扩展 5.1.46889733，渠道 109137）；可用 `--channel` / `--product` / `--version` / `--tmf-url` / `--timeout-ms` 等参数覆盖，环境变量 `WB_TURING_*` 提供同样回退；
+- SDK 目录带 `turing-sdk-variant.json` 时脚本会校验 domestic / overseas 与渠道是否匹配，不匹配直接拒绝（仅 `--allow-mismatch` 可强制）；**国内版渠道必须使用 domestic SDK，不要混用国际版 SDK**；
+- 不要在命令行、日志、文档或提交中打印 / 保存真实令牌与 API Key；`--push` 使用 `Authorization: Bearer <key>` 调用设备令牌管理接口。
+
+**管理接口**：
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| GET | `/settings/device-token` | 面板会话或有效 API Key | 全局设备令牌状态（脱敏） |
+| GET | `/settings/device-token/accounts/\<uid\>` | 面板会话或有效 API Key | 单账号五层解析诊断（脱敏） |
+| PUT | `/settings/device-token`、`/settings/device-token/accounts/\<uid\>` | 面板会话或有效 API Key | 推送令牌，body `{"token": "...", "ttl_seconds": 0}` |
+| DELETE | `/settings/device-token[?all=1]`、`/settings/device-token/accounts/\<uid\>` | 面板会话或有效 API Key | 清除全局（`all=1` 连同按号）或单账号推送 |
+| POST | `/settings/device-token/reload` | 仅面板会话 | 清缓存并重新读取 |
+| POST | `/settings/device-token/feeder/detect` | 仅面板会话 | 重新探测本机 SDK / 运行时 |
+| POST | `/settings/device-token/feeder/refresh` | 仅面板会话 | 立即签发并推送一次 |
+
+---
+
 ## 三、账号添加与管理
 
 打开看板 `http://127.0.0.1:8788/`，在「账号」区域操作。若上游对某账号的单个模型返回 429，账号行会显示受限模型与预计恢复时间（浏览器本地时间），该账号仍可用于其他模型；模型冷却只在当前进程内保留，重启清空。
@@ -498,6 +560,15 @@ export ANTHROPIC_API_KEY="你在看板设置中添加并绑定的API_Key"
 | GET | /activity/history | 账号每日活动历史：签到与每日活跃的每一次真实尝试（`range` / `uid` / `task` / `result` / `limit`，最新在前） |
 | GET | /accounts/credits/grants | 积分获取历史：各账号积分包（发放时间 / 面额 / 剩余 / 到期 / 状态），只读内存快照、不发上游请求 |
 | GET | /usage/remaining | 剩余用量估算：每个账号 × 模型在当前 24h 窗口的已用 / 预算 / 剩余（预算取撞线账号的平均用量；需面板会话） |
+| GET | /settings/device-token | 设备令牌状态（脱敏；面板会话或有效 API Key） |
+| GET | /settings/device-token/accounts/\<uid\> | 单账号设备令牌解析诊断（脱敏；面板会话或有效 API Key） |
+| PUT | /settings/device-token | 推送全局设备令牌，body `{"token": "...", "ttl_seconds": 0}`（面板会话或有效 API Key） |
+| PUT | /settings/device-token/accounts/\<uid\> | 按号推送设备令牌（面板会话或有效 API Key） |
+| DELETE | /settings/device-token | 清除全局设备令牌（`?all=1` 连同按号推送；面板会话或有效 API Key） |
+| DELETE | /settings/device-token/accounts/\<uid\> | 清除单账号设备令牌推送（面板会话或有效 API Key） |
+| POST | /settings/device-token/reload | 清缓存并重新读取设备令牌（仅面板会话） |
+| POST | /settings/device-token/feeder/detect | 重新探测本机官方 turing-sdk（仅面板会话） |
+| POST | /settings/device-token/feeder/refresh | 立即签发并推送设备令牌（仅面板会话） |
 
 ---
 

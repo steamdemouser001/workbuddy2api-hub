@@ -225,15 +225,15 @@ check("uuid7 is time-ordered and version 7",
       (a7, b7))
 
 print()
-print("[6] the desktop identity matches the 5.12.5 capture")
+print("[6] the desktop identity matches the 5.13.4 capture")
 d = wb_identity.build_identity_headers("workbuddy", "intl", "u1", "tok")
-check("X-IDE-Version is 5.12.5", d.get("X-IDE-Version") == "5.12.5",
+check("X-IDE-Version is 5.13.4", d.get("X-IDE-Version") == "5.13.4",
       d.get("X-IDE-Version"))
 check("the UA is the captured one",
-      d.get("User-Agent") == "WorkBuddy/5.12.5 workbuddy-ai/5.12.5 CLI/2.181.0",
+      d.get("User-Agent") == "WorkBuddy/5.13.4 WorkBuddy/5.13.4 CLI/2.185.0",
       d.get("User-Agent"))
 check("X-Client-* headers present for intl desktop",
-      d.get("X-Client-Version") == "5.12.5"
+      d.get("X-Client-Version") == "5.13.4"
       and d.get("X-Client-Product") == "workbuddy-ai"
       and d.get("X-Client-Platform") in ("windows", "darwin", "linux"),
       (d.get("X-Client-Version"), d.get("X-Client-Product"), d.get("X-Client-Platform")))
@@ -254,11 +254,11 @@ check("the desktop trace keeps its old shape (no parent span, b3 in three parts)
       (d.get("X-B3-ParentSpanId"), d.get("b3")))
 check("the CN desktop keeps its own version and UA",
       wb_identity.build_identity_headers("workbuddy", "cn", "u1", "tok")["X-IDE-Version"]
-      == "5.13.1")
+      == "5.13.2")
 
 print()
-print("[6b] the CLI identity matches the official CodeBuddy CLI 2.191.3")
-# 取值来源：官方 npm 包 @tencent-ai/codebuddy-code 2.168.2 解包（product.json 的
+print("[6b] the CLI identity matches the official CodeBuddy CLI 2.192.0")
+# 取值来源：官方 npm 包 @tencent-ai/codebuddy-code 2.192.0 解包（product.json 的
 # 产品常量 + dist 里的 header 常量 / buildUserAgent / 请求头组装 / 请求体处理器）。
 _pin_env = {"WB_IDENTITY_OS": "Windows", "WB_IDENTITY_ARCH": "x64",
             "WB_IDENTITY_NODE_VERSION": "v22.21.1"}
@@ -266,11 +266,11 @@ _saved_env = {k: os.environ.get(k) for k in _pin_env}
 os.environ.update(_pin_env)
 cli = wb_identity.build_identity_headers("cli", "intl", "u1", "tok")
 check("the CLI UA is buildUserAgent's two segments (adapter drops the SDK UA)",
-      cli.get("User-Agent") == "CLI/2.191.3 CodeBuddy/2.191.3",
+      cli.get("User-Agent") == "CLI/2.192.0 CodeBuddy/2.192.0",
       cli.get("User-Agent"))
 check("the CLI X-IDE-* triple",
       (cli.get("X-IDE-Type"), cli.get("X-IDE-Name"), cli.get("X-IDE-Version"))
-      == ("CLI", "CLI", "2.191.3"),
+      == ("CLI", "CLI", "2.192.0"),
       (cli.get("X-IDE-Type"), cli.get("X-IDE-Name"), cli.get("X-IDE-Version")))
 check("the CLI X-Agent-Core is agent-cli",
       cli.get("X-Agent-Core") == "agent-cli", cli.get("X-Agent-Core"))
@@ -338,7 +338,7 @@ check("the CLI sends none of the headers the official CLI does not send",
                   "X-Device-Token", "X-Parent-Conversation-ID")) & set(cli)))
 check("the CN CLI carries the same official version",
       wb_identity.build_identity_headers("cli", "cn", "u1", "tok")["X-IDE-Version"]
-      == "2.191.3")
+      == "2.192.0")
 check("the official chat body encoding is gzip",
       wb_identity.REQUEST_CONTENT_ENCODING == "gzip"
       and wb_identity.gzip_body(b'{"a":1}')[:2] == b"\x1f\x8b")
@@ -353,7 +353,7 @@ cli_acc = A.Account(credential("cli"))
 cli_chat = cli_acc.headers(purpose="chat", session_key="sess-9")
 check("the CLI chat headers carry the official agent / trace family",
       (cli_chat.get("X-Agent-Runtime"), cli_chat.get("X-Agent-Purpose"),
-       cli_chat.get("X-IDE-Version")) == ("other", "conversation", "2.191.3")
+       cli_chat.get("X-IDE-Version")) == ("other", "conversation", "2.192.0")
       and bool(cli_chat.get("X-B3-ParentSpanId")),
       (cli_chat.get("X-Agent-Runtime"), cli_chat.get("X-IDE-Version"),
        cli_chat.get("X-B3-ParentSpanId")))
@@ -375,8 +375,10 @@ check("the CLI chat headers follow the account's session key",
       == cli_acc.headers(purpose="chat", session_key="sess-9").get("X-Conversation-ID")
       and cli_chat.get("X-Conversation-ID")
       != cli_acc.headers(purpose="chat", session_key="sess-10").get("X-Conversation-ID"))
-# 官方 CLI 全包没有设备 token 逻辑：CLI 身份一律不发 X-Device-Token（chat 与
-# billing 都不发），桌面端维持原行为。
+# 设备令牌语义对齐上游 v2.9.2/2.9.3：CLI 身份在 CN 同样发送 X-Device-Token
+# （官方 CLI 2.192.0+ 采集并发送）；国际版默认不发（upstream.device_token_intl
+# 显式开启才发）；无可用令牌时省略该头，不伪造。桌面端维持原行为，VSCode
+# 非企业号无令牌时仍发官方失败态 X-Device-Token-Error: sdk_not_initialized。
 device_dir = os.path.join(_TMP, "device-token")
 os.makedirs(device_dir, exist_ok=True)
 wb_settings.set_upstream_config(device_dir, {"device_token": "dev-token-1"})
@@ -384,11 +386,32 @@ cli_dev = A.Account(credential("cli", realm="cn", domain="copilot.tencent.com"),
                     os.path.join(device_dir, "u-product-1.json"))
 desk_dev = A.Account(credential("workbuddy", realm="cn", domain="copilot.tencent.com"),
                      os.path.join(device_dir, "u-product-1.json"))
-check("the CLI identity never sends X-Device-Token",
-      "X-Device-Token" not in cli_dev.headers(purpose="chat")
-      and "X-Device-Token" not in cli_dev.headers(purpose="billing"))
+cli_intl_dev = A.Account(credential("cli", realm="intl"),
+                         os.path.join(device_dir, "u-product-1.json"))
+check("the CLI identity sends X-Device-Token on CN when configured",
+      cli_dev.headers(purpose="chat").get("X-Device-Token") == "dev-token-1"
+      and cli_dev.headers(purpose="billing").get("X-Device-Token") == "dev-token-1")
 check("the desktop identity still sends it when configured",
       desk_dev.headers(purpose="chat").get("X-Device-Token") == "dev-token-1")
+check("the intl identity omits X-Device-Token by default",
+      "X-Device-Token" not in cli_intl_dev.headers(purpose="chat")
+      and "X-Device-Token" not in cli_intl_dev.headers(purpose="billing"))
+wb_settings.set_upstream_config(device_dir, {"device_token_intl": True})
+check("the intl identity sends X-Device-Token only when explicitly enabled",
+      cli_intl_dev.headers(purpose="chat").get("X-Device-Token") == "dev-token-1")
+# 无可用令牌时不伪造该头；VSCode 非企业号保留官方失败态占位。
+no_tok_dir = os.path.join(_TMP, "device-token-empty")
+os.makedirs(no_tok_dir, exist_ok=True)
+cli_no_tok = A.Account(credential("cli", realm="cn", domain="copilot.tencent.com"),
+                       os.path.join(no_tok_dir, "u-product-1.json"))
+vsc_no_tok = A.Account(credential("vscode", realm="cn", domain="copilot.tencent.com"),
+                       os.path.join(no_tok_dir, "u-product-1.json"))
+check("a CN CLI with no token omits X-Device-Token instead of faking one",
+      "X-Device-Token" not in cli_no_tok.headers(purpose="chat")
+      and "X-Device-Token-Error" not in cli_no_tok.headers(purpose="chat"))
+check("a VSCode non-enterprise account without a token keeps the official error placeholder",
+      vsc_no_tok.headers(purpose="chat").get("X-Device-Token-Error")
+      == "sdk_not_initialized")
 check("the billing headers carry no conversation family",
       "X-Conversation-ID" not in conv_acc.headers(purpose="billing"))
 machine = wb_fingerprint.derive_id("u1", "machine")
