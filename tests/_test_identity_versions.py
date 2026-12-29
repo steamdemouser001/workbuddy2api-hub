@@ -29,7 +29,7 @@ class DefaultVersionTests(unittest.TestCase):
         self.assertEqual(wb_identity.desktop_ua("intl"),
                          "WorkBuddy/5.13.4 WorkBuddy/5.13.4 CLI/2.185.0")
         self.assertEqual(wb_identity.desktop_ua("cn"),
-                         "WorkBuddy/5.13.2 WorkBuddy/5.13.2 CLI/2.185.0")
+                         "WorkBuddy/5.13.1 WorkBuddy/5.13.1 CLI/2.185.0")
         self.assertEqual(wb_identity.vscode_ua(),
                          "VSCode/1.151.1 CodeBuddy/5.1.46889733")
         self.assertEqual(wb_identity.cli_version(), "2.192.0")
@@ -130,7 +130,7 @@ class PasswordGateTests(unittest.TestCase):
         status, _body = self.save("wrong", {"desktop_cn": "9.9.9"})
         self.assertEqual(status, 401)
         self.assertEqual(wb_settings.identity_versions(self.dir), {})
-        self.assertEqual(wb_identity.desktop_version("cn"), "5.13.2")
+        self.assertEqual(wb_identity.desktop_version("cn"), "5.13.1")
 
     def test_default_panel_password_saves_and_applies(self):
         status, body = self.save("admin", {"desktop_cn": "9.9.9"})

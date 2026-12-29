@@ -79,8 +79,9 @@ DESKTOP_CLI_INTL = "2.185.0"
 DESKTOP_UA_INTL = (
     f"WorkBuddy/{DESKTOP_VERSION_INTL} WorkBuddy/{DESKTOP_VERSION_INTL} CLI/{DESKTOP_CLI_INTL}"
 )
-# CN version defaults from official 5.13.2 installer package (built 2026-12-16).
-DESKTOP_VERSION_CN = "5.13.2"
+# CN version defaults: 2026-12-29 风控对照实验回退到上一次改动前的 5.13.1
+# （31e2173 曾对齐官方 5.13.2 安装包，built 2026-12-16）。
+DESKTOP_VERSION_CN = "5.13.1"
 DESKTOP_CLI_CN = "2.185.0"
 DESKTOP_UA_CN = (
     f"WorkBuddy/{DESKTOP_VERSION_CN} WorkBuddy/{DESKTOP_VERSION_CN} CLI/{DESKTOP_CLI_CN}"
@@ -242,7 +243,7 @@ def desktop_ua(realm):
 
 
 def checkin_ua(realm):
-    """签到请求使用的官方桌面端 Electron UA（对齐桌面端 5.13.4/5.13.2）。"""
+    """签到请求使用的官方桌面端 Electron UA（对齐桌面端 5.13.4/5.13.1）。"""
     ver = desktop_version(realm)
     if realm == "cn":
         brand = "WorkBuddy/%s" % ver
