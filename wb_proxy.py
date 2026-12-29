@@ -6048,6 +6048,12 @@ def _credits_sweep(targets, paced=True):
     for account in targets:
         if account is None:
             continue
+        # 已确认吊销的账号不再向上游发计费请求：死 token 只会再吃 401/12153。
+        if getattr(account, "refresh_revoked", False) is True:
+            results.append({"uid": account.uid, "ok": False,
+                            "credits": account.credits,
+                            "error": "账号凭证已被吊销，请重新登录后再刷新额度"})
+            continue
         if not first and hi > 0:
             time.sleep(lo if hi <= lo else random.uniform(lo, hi))
         first = False
@@ -11496,6 +11502,7 @@ def remote_config_headers(account, realm, ua=None):
     cfg = wb_accounts.get_realm_config(realm)
     headers = {
         "Accept": "application/json, text/plain, */*",
+        "X-Requested-With": "XMLHttpRequest",
         "User-Agent": ua or cfg["chat_ua"],
         "Origin": cfg["origin"],
         "Referer": cfg["origin"] + "/",
@@ -22255,6 +22262,15 @@ class Handler(BaseHTTPRequestHandler):
         if not account:
             return self._json_panel(200, {"ok": False, "error": "未找到指定账号"})
 
+        if getattr(account, "refresh_revoked", False) is True:
+            return self._json_panel(200, {
+                "ok": False,
+                "uid": account.uid,
+                "nickname": account.nickname,
+                "realm": account.realm,
+                "credits": account.credits,
+                "error": "账号凭证已被吊销，请重新登录后再刷新额度",
+            })
         if refresh or not account.credits or not account.credits.get("packages"):
             res = account.fetch_credits()
             if not res.get("ok"):

@@ -379,12 +379,12 @@ REALM_CONFIGS = {
     },
     "cn": {
         "name": "国内版 (China)",
-        # 默认 https://copilot.tencent.com；WB_CN_CHAT_UPSTREAM 可覆盖（见 wb_identity.CN_CHAT_BASE）。
+        # 默认 https://www.workbuddy.cn（官方桌面端 endpoint）；WB_CN_CHAT_UPSTREAM 可覆盖。
         # domain 不随之改：它是 X-Domain 的兜底值，请求优先用账号自己的 domain。
         "chat_upstream": wb_identity.CN_CHAT_BASE,
         "billing_upstream": "https://www.codebuddy.cn",
         "origin": "https://www.codebuddy.cn",
-        "domain": "copilot.tencent.com",
+        "domain": "www.workbuddy.cn",
         # 国内版没有对应抓包，取值维持原样，但同样从 wb_identity 取，
         # 免得两处各写一份（国际版 5.8.4 对齐时就漏改过 intl 那一份）。
         "chat_ua": wb_identity.DESKTOP_UA_CN,

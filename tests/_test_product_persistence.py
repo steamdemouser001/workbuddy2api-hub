@@ -94,8 +94,8 @@ check("to_dict() writes it, so the next save keeps it",
       cn.to_dict().get("product") == "vscode", cn.to_dict().get("product"))
 check("the chat endpoint follows it",
       cn.chat_base_url() == wb_identity.endpoint_for("cn", "vscode")[0], cn.chat_base_url())
-check("and that is not the desktop endpoint",
-      cn.chat_base_url() != wb_identity.endpoint_for("cn", "workbuddy")[0])
+check("and that is not the legacy copilot.tencent.com endpoint",
+      cn.chat_base_url() != "https://copilot.tencent.com")
 desktop = A.Account(credential("workbuddy", realm="cn", domain="www.workbuddy.cn"))
 check("the outbound headers follow it",
       cn.headers().get("X-IDE-Type") == "VSCode"

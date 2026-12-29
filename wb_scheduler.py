@@ -585,6 +585,11 @@ class Scheduler:
                 self.log(f"跳过受限账号 [{uid8}]：上游风控限制剩余 "
                          f"{int(acc.restricted_until - time.time())}s")
                 continue
+            # 已确认 refresh token 被吊销（12153 invalid_grant）的账号不再做
+            # 保活/签到/活跃任务：继续拿死 token 试探上游只会继续喂风控。
+            if getattr(acc, "refresh_revoked", False) is True:
+                self.log(f"跳过已吊销账号 [{uid8}]：refresh token 已失效，等待重新登录")
+                continue
             # 区域级连坐暂停期间（同一窗口内多个账号被限制）整轮都不碰上游。
             try:
                 hold = _proxy_module().restriction_hold_remaining(acc.realm)

@@ -10,7 +10,7 @@
        实测 5.8.4（2026-10-16 mitmproxy 抓包，账号 uid 已脱敏）:
          X-IDE-Version: 5.8.4
          User-Agent: WorkBuddy/5.8.4 workbuddy-ai/5.8.4 CLI/2.161.0
-     - 国内版端点: copilot.tencent.com（无对应抓包，维持 5.5.6 与原 UA）
+     - 国内版端点: www.workbuddy.cn（官方桌面端 5.13.x 实际 endpoint）
 
   2. 官方 VSCode 扩展 (vscode / vsc):
      - X-IDE-Type / X-IDE-Name: VSCode
@@ -309,18 +309,18 @@ def normalize_product(value):
 
 
 #: 国内版对话侧上游的默认 base。
-CN_CHAT_BASE_DEFAULT = "https://copilot.tencent.com"
+#: 2026-12-29 对齐官方桌面端 5.13.x：官方 endpoint 为 www.workbuddy.cn，
+#: 旧默认 copilot.tencent.com 属于非官方桌面端形态（issue #317）。
+CN_CHAT_BASE_DEFAULT = "https://www.workbuddy.cn"
 
 
 def _cn_chat_base_from_env():
     """读环境变量 WB_CN_CHAT_UPSTREAM（只在导入时读一次，改了要重启）。
 
-    返回 (生效的 base, 被忽略的原始值)。没设或设成空串 = 默认地址，老部署行为不变；
+    返回 (生效的 base, 被忽略的原始值)。没设或设成空串 = 默认地址；
     不是 http(s) 地址时忽略并回落默认，由启动日志提示（见 wb_proxy main）。
 
-    为什么需要：copilot.tencent.com 从海外出口（如代理软件的全局模式）连接时 TLS 握手
-    会被复位，国内版的对话、刷新 token、模型目录全部失败；www.workbuddy.cn 提供同一套
-    接口且海外可达（官方桌面端当前即以它为 endpoint，VSCode 身分本来也走它）。
+    www.workbuddy.cn 是官方桌面端当前使用的 endpoint，也提供同一套接口且海外可达。
     """
     raw = (os.environ.get("WB_CN_CHAT_UPSTREAM") or "").strip()
     if not raw:
@@ -345,7 +345,7 @@ _ENDPOINTS = {
     # so the international CLI identity rides the workbuddy.ai edge, which
     # accepts CLI headers and answers normally.
     ("intl", PRODUCT_CLI): ("https://www.workbuddy.ai", "www.workbuddy.ai"),
-    ("cn", PRODUCT_DESKTOP): (CN_CHAT_BASE, "copilot.tencent.com"),
+    ("cn", PRODUCT_DESKTOP): (CN_CHAT_BASE, "www.workbuddy.cn"),
     ("cn", PRODUCT_VSCODE): ("https://www.workbuddy.cn", "www.workbuddy.cn"),
     ("cn", PRODUCT_CLI): (CN_CHAT_BASE, "copilot.tencent.com"),
 }
