@@ -221,6 +221,54 @@ class InWindowTests(unittest.TestCase):
         self.assertFalse(unknown.in_expiring_window())
 
 
+class ExpiringCreditsTests(unittest.TestCase):
+    """卡片上的临期积分：窗口内会真正作废的剩余积分之和。"""
+
+    def test_sums_only_packages_inside_the_window(self):
+        account = make_account("e1", credits=credits(9, 2.5, 4))
+        account.expiring_window_days = 7
+        self.assertEqual(account.expiring_credits(), 200.0)
+        self.assertEqual(account.expiring_credits(3), 100.0)
+        self.assertEqual(account.expiring_credits(0), 0.0)
+        self.assertEqual(account.expiring_credits(10), 300.0)
+
+    def test_skips_expired_empty_enterprise_and_no_expiry_packages(self):
+        blob = credits(1, 2, 3, 4)
+        blob["packages"][0]["remain"] = 50
+        blob["packages"][1]["remain"] = 0            # 已用完
+        blob["packages"][2]["package_code"] = "enterprise"
+        blob["packages"][3]["no_expiry"] = True
+        blob["packages"].append(credits(-1)["packages"][0])  # 已过期
+        account = make_account("e2", credits=blob)
+        account.expiring_window_days = 7
+        self.assertEqual(account.expiring_credits(), 50.0)
+
+    def test_unknown_credits_count_as_zero(self):
+        self.assertEqual(make_account("e3").expiring_credits(7), 0.0)
+        self.assertEqual(make_account("e4", credits={}).expiring_credits(7), 0.0)
+
+    def test_list_public_exposes_per_realm_expiring_totals(self):
+        directory = tempfile.mkdtemp(prefix="expiry-card-")
+        pool = wb_accounts.AccountPool(directory, log=lambda _m: None)
+        pool.accounts = [
+            make_account("intl-1", realm="intl", credits=credits(5)),
+            make_account("cn-1", realm="cn", credits=credits(5)),
+        ]
+        # 同一个 5 天后到期的包：国际版窗口 7 天算临期，国内版窗口 3 天不算。
+        pool.apply_expiring_window({"global": 7, "intl": 7, "cn": 3})
+        rows = {row["uid"]: row for row in pool.list_public()}
+        self.assertEqual(rows["intl-1"]["expiringCredits"], 100.0)
+        self.assertEqual(rows["intl-1"]["expiringWindowDays"], 7)
+        self.assertEqual(rows["cn-1"]["expiringCredits"], 0.0)
+        self.assertEqual(rows["cn-1"]["expiringWindowDays"], 3)
+
+        # 窗口关掉（0）时两边都统计为 0，看板据此显示 —。
+        pool.apply_expiring_window({"global": 0, "intl": 0, "cn": 0})
+        rows = {row["uid"]: row for row in pool.list_public()}
+        self.assertEqual(rows["intl-1"]["expiringCredits"], 0.0)
+        self.assertEqual(rows["intl-1"]["expiringWindowDays"], 0)
+
+
 class PickPrefersExpiringTests(unittest.TestCase):
     def _pool(self, accounts, window=7):
         directory = tempfile.mkdtemp(prefix="expiry-pool-")

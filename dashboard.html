@@ -2107,6 +2107,9 @@ tbody tr:hover{background:var(--panel2)}
     '个）': ')',
     '个，启用': ', enabled',
     '临期': 'Expiring',
+    '临期积分': 'Expiring credits',
+    '临期积分：全部账号（含停用）在临期窗口内到期且有剩余的积分包之和': 'Expiring credits: the sum of remaining credits in packages lapsing within the expiry window (all accounts, disabled included)',
+    '临期积分：临期窗口未开启（设置→临期积分优先）': 'Expiring credits: the expiry window is off (Settings → Expiring credits first)',
     '为每个 Key 绑定专属出口。客户端使用该 Key 请求将固定走对应区域，实现双出口并发。': 'Bind a dedicated exit to each key. Requests made with that key always take the matching region, so both exits run concurrently.',
     '人工映射表 OVERRIDES': 'Manual mapping table OVERRIDES',
     '今日': 'Today',
@@ -4296,6 +4299,9 @@ tbody tr:hover{background:var(--panel2)}
     "切换周期（分钟）": "切換週期（分鐘）",
     "每轮启用账号数": "每輪啟用帳號數",
     "临期窗口（天）": "臨期視窗（天）",
+    "临期积分": "臨期積分",
+    "临期积分：全部账号（含停用）在临期窗口内到期且有剩余的积分包之和": "臨期積分：全部帳號（含停用）在臨期視窗內到期且有剩餘的積分包之和",
+    "临期积分：临期窗口未开启（设置→临期积分优先）": "臨期積分：臨期視窗未開啟（設定→臨期積分優先）",
     "包含手动停用的账号": "包含手動停用的帳號",
     "轮换设置已保存": "輪換設定已儲存",
     "已立即轮换": "已立即輪換",
@@ -5298,7 +5304,7 @@ body :is(section,.gw-summary,.realm-card,.main-page.page-nav-on>.page-sidebar){b
       <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:8px;flex-wrap:wrap">
         <div class="credit-summary" style="display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;min-width:0">
           <span id="tabIntlAvailCred" style="font-size:22px;font-weight:700;color:var(--accent2);letter-spacing:-.5px" title="可用积分：只算启用且未触发保留/限额护栏的账号之和，与「N/M 账号」同一口径">0</span>
-          <span style="font-size:12px;color:var(--dim)">/ <span id="tabIntlCredits" style="color:var(--fg);font-weight:600" title="总积分：全部账号（含停用）之和">0</span> 总积分 · <span id="tabIntlAccts" style="color:var(--fg);font-weight:600">0/0 账号</span></span>
+          <span style="font-size:12px;color:var(--dim)">/ <span id="tabIntlCredits" style="color:var(--fg);font-weight:600" title="总积分：全部账号（含停用）之和">0</span> 总积分 · 临期积分 <span id="tabIntlExpiring" style="color:var(--fg);font-weight:600" title="临期积分：全部账号（含停用）在临期窗口内到期且有剩余的积分包之和">0</span> · <span id="tabIntlAccts" style="color:var(--fg);font-weight:600">0/0 账号</span></span>
         </div>
         <span id="tabIntlKeyBadge" class="badge s mini" style="font-weight:600">0 个 Key</span>
       </div>
@@ -5315,7 +5321,7 @@ body :is(section,.gw-summary,.realm-card,.main-page.page-nav-on>.page-sidebar){b
       <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:8px;flex-wrap:wrap">
         <div class="credit-summary" style="display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;min-width:0">
           <span id="tabCnAvailCred" style="font-size:22px;font-weight:700;color:var(--accent2);letter-spacing:-.5px" title="可用积分：只算启用且未触发保留/限额护栏的账号之和，与「N/M 账号」同一口径">0</span>
-          <span style="font-size:12px;color:var(--dim)">/ <span id="tabCnCredits" style="color:var(--fg);font-weight:600" title="总积分：全部账号（含停用）之和">0</span> 总积分 · <span id="tabCnAccts" style="color:var(--fg);font-weight:600">0/0 账号</span></span>
+          <span style="font-size:12px;color:var(--dim)">/ <span id="tabCnCredits" style="color:var(--fg);font-weight:600" title="总积分：全部账号（含停用）之和">0</span> 总积分 · 临期积分 <span id="tabCnExpiring" style="color:var(--fg);font-weight:600" title="临期积分：全部账号（含停用）在临期窗口内到期且有剩余的积分包之和">0</span> · <span id="tabCnAccts" style="color:var(--fg);font-weight:600">0/0 账号</span></span>
         </div>
         <span id="tabCnKeyBadge" class="badge warn mini" style="font-weight:600">0 个 Key</span>
       </div>
@@ -7989,6 +7995,38 @@ function updateUI(){
   if(elCnAvail) elCnAvail.innerHTML = '<span class="credit-kind">可用</span> ' + (hasCnAvail ? fmt(cnAvailCred) : "—");
   const elCnAcct = document.getElementById("tabCnAccts");
   if(elCnAcct) elCnAcct.innerHTML = '<b style="color:var(--accent)">' + cnActive + '</b>/' + cnAccts.length + ' 账号';
+
+  // 临期积分：各账号最近一次积分快照里，当前生效临期窗口（expiring_window_days，
+  // 全局默认或分版本覆盖）内会真正作废的剩余积分之和；与总积分同口径（全部
+  // 账号含停用）。窗口为 0（临期积分优先关闭）时不猜数，显示 —。
+  const sumExpiring = list => {
+    let sum = 0, has = false, windowDays = null;
+    list.forEach(a => {
+      if(typeof a.expiringCredits === 'number' && isFinite(a.expiringCredits)){
+        sum += a.expiringCredits; has = true;
+      }
+      if(windowDays === null && a.expiringWindowDays !== undefined && a.expiringWindowDays !== null){
+        windowDays = Number(a.expiringWindowDays);
+      }
+    });
+    return {sum: sum, has: has, windowDays: windowDays};
+  };
+  const renderExpiring = (el, stats, hasCred) => {
+    if(!el) return;
+    const windowOff = stats.windowDays !== null && !(stats.windowDays > 0);
+    if(!hasCred || windowOff || !stats.has){
+      el.textContent = "—";
+      el.style.color = "var(--dim)";
+    } else {
+      el.textContent = fmt(stats.sum);
+      el.style.color = stats.sum > 0 ? "var(--warn)" : "var(--fg)";
+    }
+    el.title = windowOff
+      ? "临期积分：临期窗口未开启（设置→临期积分优先）"
+      : "临期积分：全部账号（含停用）在临期窗口内到期且有剩余的积分包之和";
+  };
+  renderExpiring(document.getElementById("tabIntlExpiring"), sumExpiring(intlAccts), hasIntlCred);
+  renderExpiring(document.getElementById("tabCnExpiring"), sumExpiring(cnAccts), hasCnCred);
 };
 
 // 切换视图的唯一入口：改完 VIEW_REALM 立刻用**已经加载好的**全量 window.ACCOUNTS

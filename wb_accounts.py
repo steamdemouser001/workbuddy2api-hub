@@ -2295,6 +2295,35 @@ class Account(object):
                 credits["remain_percent"] = "%.1f%%" % (remain / size * 100.0)
                 credits["used_percent"] = "%.1f%%" % (min(used, size) / size * 100.0)
 
+    def _live_expiring_packages(self):
+        """Yield (days_left, remain) for packages that will really lapse.
+
+        Shared by soonest_expiring_days() and expiring_credits() so the panel's
+        expiring total counts exactly the packages the dispatch preference
+        acts on. `no_expiry` is the general rule; the package_code check is a
+        belt-and-braces guard for credit blobs written before the flag existed,
+        which are still on disk until the next refresh.
+        """
+        credits = self.credits
+        if not isinstance(credits, dict):
+            return
+        for package in (credits.get("packages") or []):
+            if not isinstance(package, dict):
+                continue
+            if package.get("no_expiry"):
+                continue
+            if package.get("package_code") == "enterprise":
+                continue
+            if package.get("is_expired"):
+                continue
+            days = package.get("days_left")
+            remain = package.get("remain")
+            if not isinstance(days, (int, float)) or days < 0:
+                continue
+            if not isinstance(remain, (int, float)) or remain <= 0:
+                continue
+            yield days, remain
+
     def soonest_expiring_days(self):
         """Days until the earliest credit package that still has credits left.
 
@@ -2309,31 +2338,33 @@ class Account(object):
         would even look urgent at every month end, when its billing cycle rolls
         over but its credits keep working.
         """
-        credits = self.credits
-        if not isinstance(credits, dict):
-            return None
         soonest = None
-        for package in (credits.get("packages") or []):
-            if not isinstance(package, dict):
-                continue
-            # `no_expiry` is the general rule; the package_code check is a
-            # belt-and-braces guard for credit blobs written before the flag
-            # existed, which are still on disk until the next refresh.
-            if package.get("no_expiry"):
-                continue
-            if package.get("package_code") == "enterprise":
-                continue
-            if package.get("is_expired"):
-                continue
-            days = package.get("days_left")
-            remain = package.get("remain")
-            if not isinstance(days, (int, float)) or days < 0:
-                continue
-            if not isinstance(remain, (int, float)) or remain <= 0:
-                continue
+        for days, _remain in self._live_expiring_packages():
             if soonest is None or days < soonest:
                 soonest = float(days)
         return soonest
+
+    def expiring_credits(self, window_days=None):
+        """Remaining credits in packages that lapse within the window.
+
+        Uses the same package filter as soonest_expiring_days(). A window of
+        0 (the dispatch preference off) counts nothing, and unknown credit
+        data is never guessed at. Rounded to two decimals like the balances
+        it sums.
+        """
+        if window_days is None:
+            window_days = self.expiring_window_days
+        try:
+            window = float(window_days or 0)
+        except (TypeError, ValueError):
+            window = 0.0
+        if window <= 0:
+            return 0.0
+        total = 0.0
+        for days, remain in self._live_expiring_packages():
+            if days <= window:
+                total += float(remain)
+        return round(total, 2)
 
     def in_expiring_window(self):
         """True when this account should jump the dispatch queue.
@@ -5591,6 +5622,11 @@ class AccountPool(object):
             row["expiryRotation"] = selected
             row["expiryRotationFallback"] = fallback
             row["expiryRotationDays"] = account.soonest_expiring_days()
+            # 卡片「临期积分」统计：当前生效临期窗口内会真正作废的剩余积分
+            # 之和，以及窗口本身（0 = 未开启，看板据此显示 —）。窗口已由
+            # apply_expiring_window() 按全局默认 / 分版本覆盖解析到账号上。
+            row["expiringCredits"] = account.expiring_credits()
+            row["expiringWindowDays"] = int(account.expiring_window_days or 0)
             rows.append(row)
         return rows
 
