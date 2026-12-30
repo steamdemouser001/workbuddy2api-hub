@@ -2333,6 +2333,8 @@ tbody tr:hover{background:var(--panel2)}
     '官方 CodeBuddy CLI (CLI)': 'official CodeBuddy CLI (CLI)',
     '官方 VSCode 插件 (VSC)': 'official VSCode extension (VSC)',
     '定价依据：出厂快照（还没有取到策略）': 'Pricing basis: factory snapshot (no policy fetched yet)',
+    '定价依据：自定义价（usage/pricing-custom.json）': 'Pricing basis: custom rates (usage/pricing-custom.json)',
+    '匹配来源：自定义单价': 'Match source: custom rates',
     '定价刷新': 'Price refresh',
     '定价策略': 'Pricing policy',
     '定价策略：': 'Pricing policy:',
@@ -3048,6 +3050,10 @@ tbody tr:hover{background:var(--panel2)}
     '未检测到该客户端': 'This client was not detected',
     '设置出口': 'Set exit',
     '设置已刷新': 'Settings refreshed',
+    '账号数据已刷新': 'Account data refreshed',
+    '数据已刷新': 'Data refreshed',
+    '重新加载账号列表、签到记录与调度状态': 'Reload the account list, activity log and scheduler status',
+    '重新加载数据看板与模型用量矩阵': 'Reload the analytics dashboard and model usage matrix',
     '设置文件': 'Settings file',
     '设置里还没有任何 API Key，全部流量都落在下面的未归属行里。': 'No API key is configured yet, so all traffic lands in the unattributed row below.',
     '该模型今日已达限额，仅此模型受限（本地 0 点恢复）': 'This model reached the daily limit; only this model is restricted (resets at local midnight)',
@@ -3892,6 +3898,8 @@ tbody tr:hover{background:var(--panel2)}
     "如 deepseek* 或 gpt-6-astra；多个用逗号分隔，支持 * 通配": "如 deepseek* 或 gpt-6-astra；多個用逗號分隔，支援 * 通配",
     "官方 VSCode 插件 (VSC)": "官方 VSCode 外掛 (VSC)",
     "定价刷新": "定價重新整理",
+    "定价依据：自定义价（usage/pricing-custom.json）": "定價依據：自訂價（usage/pricing-custom.json）",
+    "匹配来源：自定义单价": "匹配來源：自訂單價",
     "实时捕获反向代理请求、流式转发、调度巡检、任务打卡与异常告警 (内存保留最新 2000 条)": "實時捕獲反向代理請求、流式轉發、排程巡檢、任務打卡與異常告警 (記憶體保留最新 2000 條)",
     "密钥已回收，正在重新扫描": "金鑰已回收，正在重新掃描",
     "导入": "匯入",
@@ -4158,6 +4166,10 @@ tbody tr:hover{background:var(--panel2)}
     "设置": "設定",
     "设置出口": "設定出口",
     "设置已刷新": "設定已重新整理",
+    "账号数据已刷新": "帳號資料已重新整理",
+    "数据已刷新": "資料已重新整理",
+    "重新加载账号列表、签到记录与调度状态": "重新載入帳號列表、簽到記錄與排程狀態",
+    "重新加载数据看板与模型用量矩阵": "重新載入資料看板與模型用量矩陣",
     "设置文件": "設定檔案",
     "设置里还没有任何 API Key，全部流量都落在下面的未归属行里。": "設定裡還沒有任何 API Key，全部流量都落在下面的未歸屬行裡。",
     "该模型暂无定价数据": "該模型暫無定價資料",
@@ -5452,6 +5464,8 @@ body :is(section,.gw-summary,.realm-card,.main-page.page-nav-on>.page-sidebar){b
       <button type="button" id="accountsRealmIntl" onclick="switchViewRealm('intl')" aria-pressed="false">国际版</button>
       <button type="button" id="accountsRealmCn" onclick="switchViewRealm('cn')" aria-pressed="false">国内版</button>
     </div>
+    <button type="button" class="sec mini" id="btnAccountsRefresh" onclick="refreshAccountsPage(this)"
+            title="重新加载账号列表、签到记录与调度状态">刷新</button>
   </div>
   <!-- 拆分模式下三个区块的落点（页头之后、原顺序）；合并模式搬走之后这里就空着 -->
   <span id="accountsHomeAnchor" hidden></span>
@@ -5699,13 +5713,17 @@ body :is(section,.gw-summary,.realm-card,.main-page.page-nav-on>.page-sidebar){b
 <!-- ====================== 页头 + 范围 ====================== -->
   <div class="pagehead">
     <h1 class="pagetitle">数据看板 <span class="pagesub" id="pageSub">—</span></h1>
-    <div class="seg" id="rangeSeg">
-      <button data-range="today" class="on">今日</button>
-      <button data-range="d3">近 3 日</button>
-      <button data-range="week">本周</button>
-      <button data-range="month">本月</button>
-      <button data-range="d30">近 30 天</button>
-      <button data-range="all">全部</button>
+    <div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <div class="seg" id="rangeSeg">
+        <button data-range="today" class="on">今日</button>
+        <button data-range="d3">近 3 日</button>
+        <button data-range="week">本周</button>
+        <button data-range="month">本月</button>
+        <button data-range="d30">近 30 天</button>
+        <button data-range="all">全部</button>
+      </div>
+      <button type="button" class="sec mini" id="btnAnalyticsRefresh" onclick="refreshAnalyticsPage(this)"
+              title="重新加载数据看板与模型用量矩阵">刷新</button>
     </div>
   </div>
 
@@ -9374,12 +9392,16 @@ function costTipModel(r){
   const lines = [];
   if(r.cost_source === 'builtin'){
     lines.push('定价依据：出厂快照（还没有取到策略）');
+  } else if(r.cost_source === 'custom'){
+    lines.push('定价依据：自定义价（usage/pricing-custom.json）');
   } else if(r.cost_source){
     lines.push('定价策略：' + r.cost_source
       + (r.cost_source_at ? '（' + new Date(r.cost_source_at * 1000).toLocaleString() + ' 首次取到）' : ''));
   }
   const via = r.cost_via || 'direct';
-  if(via === 'override'){
+  if(via === 'custom'){
+    lines.push('匹配来源：自定义单价');
+  } else if(via === 'override'){
     lines.push('匹配来源：' + COST_VIA_TEXT.override
       + (r.cost_via_derived ? '（策略早于该字段，按当前映射表推断）' : '')
       + '：' + (r.cost_override_from || r.model) + ' → ' + (r.cost_or_id || '—'));
@@ -10877,6 +10899,18 @@ async function loadAccounts(){
       }).catch(()=>{});
     }
   }catch(e){ toast('账号加载失败: ' + e.message); }
+}
+
+async function refreshAccountsPage(btn){
+  if(btn){ btn.disabled = true; btn.textContent = '刷新中...'; }
+  try {
+    await Promise.all([loadAccounts(), loadActivityBoard(), loadSchedulerStatus(), refresh()]);
+    toast('账号数据已刷新', 'ok');
+  } catch(e) {
+    toast('刷新失败: ' + (e && e.message ? e.message : e), 'bad');
+  } finally {
+    if(btn){ btn.disabled = false; btn.textContent = '刷新'; }
+  }
 }
 
 async function fetchCredits(btn){
@@ -12709,6 +12743,16 @@ async function startDashboard(){
       if(currentMainTab === 'analytics'){ loadAnalytics(); loadAnalyticsMatrix(); }
       if(currentMainTab === 'logs' && logAutoRefresh) fetchNewLogs(false);
     });
+    // 浏览器前进/后退可能从 bfcache 恢复整页：脚本与定时器被冻结，回到页面时
+    // visibilitychange 不一定触发，补一次数据刷新，避免看到离开前的旧数字。
+    window.addEventListener('pageshow', (ev) => {
+      if(!ev.persisted || !PANEL_READY) return;
+      refresh();
+      loadAccounts();
+      loadSchedulerStatus();
+      if(currentMainTab === 'analytics'){ loadAnalytics(); loadAnalyticsMatrix(); }
+      if(currentMainTab === 'logs' && logAutoRefresh) fetchNewLogs(false);
+    });
   }
 }
 
@@ -13486,12 +13530,16 @@ function applyAccountsTabLayout(separate){
   // 中段，要换一版得先滚回页首——跟着搬一次就不必了。
   // 先摆它再摆区块：两者都是「插到锚点前面」，谁先插谁在前，顺序才是控件 → 区块。
   const realmSwitch = document.getElementById('accountsRealmSwitch');
-  if(realmSwitch){
+  const accountsRefresh = document.getElementById('btnAccountsRefresh');
+  const headerControls = [realmSwitch, accountsRefresh].filter(Boolean);
+  if(headerControls.length){
     if(_accountsSeparateTab){
       const home = document.getElementById('accountsHeader');
-      if(home && realmSwitch.parentNode !== home) home.appendChild(realmSwitch);
+      if(home) headerControls.forEach(el => {
+        if(el.parentNode !== home) home.appendChild(el);
+      });
     } else {
-      insertBeforeAnchor([realmSwitch], document.getElementById('accountsSectionsAnchor'));
+      insertBeforeAnchor(headerControls, document.getElementById('accountsSectionsAnchor'));
     }
   }
 
@@ -19017,6 +19065,18 @@ async function loadAnalytics(){
     loadCreditGrants();
   } catch(err) {
     console.error('loadAnalytics failed:', err);
+  }
+}
+
+async function refreshAnalyticsPage(btn){
+  if(btn){ btn.disabled = true; btn.textContent = '刷新中...'; }
+  try {
+    await Promise.all([loadAnalytics(), loadAnalyticsMatrix()]);
+    toast('数据已刷新', 'ok');
+  } catch(e) {
+    toast('刷新失败: ' + (e && e.message ? e.message : e), 'bad');
+  } finally {
+    if(btn){ btn.disabled = false; btn.textContent = '刷新'; }
   }
 }
 

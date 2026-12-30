@@ -915,7 +915,7 @@ def _pick(rate, key, fallback=None):
     return _as_float(value)
 
 
-def compute_row(row, pricing=None):
+def compute_row(row, pricing=None, apply_markup=True):
     """The estimated cost of one usage row, in CNY.
 
     Returns {"cny": float, "known": bool, "band": int|None, "rates": dict|None}.
@@ -925,6 +925,10 @@ def compute_row(row, pricing=None):
     can tell a time-priced row from an ordinary one. rates is that band's own
     per-million table, exactly as stored, so a caller can show which unit
     prices the figure came from instead of re-deriving the band.
+
+    apply_markup=False is for the custom price table (pricing-custom.json):
+    those rates are already the operator's exact numbers, so the OpenRouter
+    calibration factor must not scale them a second time.
     """
     if not row:
         return {"cny": 0.0, "known": False, "band": None, "rates": None}
@@ -948,9 +952,10 @@ def compute_row(row, pricing=None):
     hit = _pick(rate, "input_cache_hit", "input_cache_miss")
     out_rate = _pick(rate, "output")
     cny = (uncached * miss + cached * hit + output * out_rate) / unit * factor
-    markup = markup_for(row.get("model"))
-    if markup != 1.0:
-        cny *= markup
+    if apply_markup:
+        markup = markup_for(row.get("model"))
+        if markup != 1.0:
+            cny *= markup
     return {"cny": cny, "known": True, "band": band, "rates": rate}
 
 
@@ -1574,6 +1579,99 @@ def markup_for(model):
     with _policy_lock:
         _markup_cache.update({"key": key, "data": data})
     return data.get(model, 1.0)
+
+
+def custom_pricing_path():
+    """Per-model custom rates that override OpenRouter policies and markup.
+
+    The file is a plain ``{model: {...}}`` map next to pricing-overrides.json:
+    ``currency`` (CNY/USD, default CNY), ``unit`` (tokens, default 1,000,000)
+    and the three per-unit rates ``input_cache_hit`` / ``input_cache_miss`` /
+    ``output``. Hot-reloaded; only read-time estimates change, policy history
+    and usage rows are never rewritten.
+    """
+    return os.path.join(os.path.dirname(overrides_path()), "pricing-custom.json")
+
+
+_custom_pricing_cache = {"key": None, "data": {}}
+# Stable identity for "no custom file": _pricing_inputs() compares these
+# objects by identity, and a fresh {} on every call would invalidate every
+# cached estimate on each scan.
+_CUSTOM_PRICING_EMPTY = {}
+
+
+def _custom_rate(flat, key):
+    value = flat.get(key)
+    if value is None:
+        return None
+    try:
+        rate = float(value)
+    except (TypeError, ValueError):
+        return None
+    if rate < 0 or rate != rate or rate in (float("inf"), float("-inf")):
+        return None
+    return rate
+
+
+def _read_custom_pricing():
+    data = {}
+    try:
+        with open(custom_pricing_path(), encoding="utf-8") as fh:
+            loaded = json.load(fh)
+        if not isinstance(loaded, dict):
+            return {}
+        models = loaded.get("models") if isinstance(loaded.get("models"), dict) else loaded
+        for mid, raw in models.items():
+            if not isinstance(raw, dict):
+                continue
+            mid = str(mid or "").strip()
+            if not mid:
+                continue
+            flat = raw.get("flat") if isinstance(raw.get("flat"), dict) else raw
+            rates = {}
+            for key in ("input_cache_hit", "input_cache_miss", "output"):
+                rate = _custom_rate(flat, key)
+                if rate is not None:
+                    rates[key] = rate
+            # input_cache_miss and output are the two rates a row cannot do
+            # without; a missing cache-hit rate falls back to the miss rate
+            # in compute_row(), matching the OpenRouter semantics.
+            if "input_cache_miss" not in rates or "output" not in rates:
+                continue
+            currency = str(raw.get("currency") or "CNY").strip().upper()
+            if currency not in ("CNY", "USD"):
+                currency = "CNY"
+            try:
+                unit = float(raw.get("unit") or 1000000)
+            except (TypeError, ValueError):
+                unit = 1000000.0
+            if unit <= 0 or unit != unit or unit in (float("inf"), float("-inf")):
+                unit = 1000000.0
+            data[mid] = {"currency": currency, "unit": unit, "flat": rates}
+    except Exception:
+        data = {}
+    return data
+
+
+def custom_pricing():
+    """All custom price entries, reloaded when pricing-custom.json changes."""
+    path = custom_pricing_path()
+    try:
+        key = (path, os.path.getmtime(path), os.path.getsize(path))
+    except OSError:
+        return _CUSTOM_PRICING_EMPTY
+    with _policy_lock:
+        if _custom_pricing_cache["key"] == key:
+            return _custom_pricing_cache["data"]
+    data = _read_custom_pricing()
+    with _policy_lock:
+        _custom_pricing_cache.update({"key": key, "data": data})
+    return data
+
+
+def custom_pricing_for(model):
+    """The custom price entry for `model`, or None when not configured."""
+    return custom_pricing().get(model)
 
 
 def save_runtime_override(model, or_id):
@@ -2217,7 +2315,7 @@ def match_source(entry, model):
     说，按直接匹配记。
     """
     via = str(entry.get("via") or "").strip()
-    if via in ("variant", "override", "direct"):
+    if via in ("variant", "override", "direct", "custom"):
         return via, entry.get("inherited_from"), entry.get("override_from"), False
     mapping = runtime_overrides().get(model) or OVERRIDES.get(model)
     if mapping and mapping == entry.get("or_id"):
@@ -2260,12 +2358,14 @@ def _details_for(cost, entry, meta, model):
             out["rates"] = dict(hit[2] or {})
             return out
     via, inherited, override_from, derived = match_source(entry, model)
+    raw_usd_cny = (meta or {}).get("usd_cny")
     template = {
         # 源表：交给调用方的那一份在下面另拷，缓存里留的是原对象。
         "rates": rates or {},
         "unit": _as_float(entry.get("unit")) or 1000000.0,
         "currency": entry.get("currency") or "USD",
-        "usd_cny": _as_float((meta or {}).get("usd_cny")),
+        "usd_cny": (_as_float(raw_usd_cny)
+                    if raw_usd_cny is not None else None),
         "or_id": entry.get("or_id"),
         "via": via,
         "inherited_from": inherited,
@@ -2316,6 +2416,32 @@ def cost_for_row(row, details=True, enabled=None):
             cost.update(_no_details())
         return cost
     model = row.get("model")
+    custom = custom_pricing_for(model)
+    if custom:
+        # 自定义价优先于 OpenRouter 策略与倍率：三档单价是操作者写死的
+        # 目标价，不再乘 pricing-markup.json 的校准系数。
+        custom_doc = {"meta": {"base_currency": "CNY"}, "models": {model: {
+            "display": model,
+            "source": "custom",
+            "currency": custom["currency"],
+            "unit": custom["unit"],
+            "or_id": None,
+            "flat": custom["flat"],
+            "via": "custom",
+        }}}
+        if custom["currency"] == "USD":
+            custom_doc["meta"]["usd_cny"] = usd_cny()
+        cost = compute_row(row, pricing=custom_doc, apply_markup=False)
+        cost["source"] = "custom"
+        cost["source_at"] = None
+        cost["backfilled"] = False
+        if details:
+            cost.update(_details_for(cost, custom_doc["models"][model],
+                                     custom_doc.get("meta"), model))
+            if cost.get("known"):
+                cost["markup"] = 1.0
+                cost["markup_from"] = None
+        return cost
     pid = row.get("cost_policy")
     backfilled = False
     if not pid:
@@ -2520,7 +2646,7 @@ class PriceRefresher(threading.Thread):
         _at, assignment = current_assignment()
         items, summary = gap_items(or_models, by_norm, extra_ids=self._extra_ids,
                                    variants=variant_inherit_enabled(),
-                                   priced=set(assignment))
+                                   priced=set(assignment) | set(custom_pricing()))
         if max_items and len(items) > max_items:
             items = items[:max_items]
         with self._gap_lock:
@@ -2576,8 +2702,24 @@ class PriceRefresher(threading.Thread):
     def status(self):
         policies = load_policies()
         at, assignment = current_assignment()
+        custom = custom_pricing()
+        if custom:
+            assignment = dict(assignment)
+            for model in custom:
+                assignment[model] = "custom"
         gaps, gap_summary = self.gap_report()
         master = pricing_enabled()
+        current = {}
+        for m, pid in sorted(assignment.items()):
+            if pid == "custom":
+                current[m] = {"id": "custom", "label": "自定义价",
+                              "via": "custom", "inherited_from": None}
+            else:
+                policy = policies.get(pid) or {}
+                current[m] = {"id": pid,
+                              "label": policy_label(policy),
+                              "via": policy.get("via") or "direct",
+                              "inherited_from": policy.get("inherited_from")}
         return {
             "interval_minutes": self.interval_minutes,
             # 总开关关着时，无论间隔填多少都不取价，所以 enabled 是两者相与；
@@ -2604,16 +2746,13 @@ class PriceRefresher(threading.Thread):
             # What is in force right now, model by model: the declaration the
             # panel shows, and the answer to "which policy is live". A variant
             # says so, with the model it inherited its price from.
-            "current": {m: {"id": pid,
-                            "label": policy_label(policies.get(pid) or {}),
-                            "via": (policies.get(pid) or {}).get("via") or "direct",
-                            "inherited_from": (policies.get(pid) or {}).get("inherited_from")}
-                        for m, pid in sorted(assignment.items())},
+            "current": current,
             "gaps": gaps,
             "gap_summary": gap_summary,
             "variant_inherit": variant_inherit_enabled(),
             "overrides_file": overrides_path(),
             "policies_file": policies_path(),
             "timeline": timeline_path(),
+            "custom_file": custom_pricing_path(),
             "logs": list(self.logs),
         }

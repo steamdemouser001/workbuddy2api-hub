@@ -3524,11 +3524,12 @@ def _pricing_inputs(pricing_on=None):
     # 与折叠读到的因此是同一个值。
     try:
         if not (wb_pricing.pricing_enabled() if pricing_on is None else pricing_on):
-            return (False, None, None, None)
+            return (False, None, None, None, None)
         return (True,
                 wb_pricing.load_policies() or _EMPTY_POLICIES,
                 wb_pricing.load_timeline() or _EMPTY_TIMELINE,
-                wb_pricing.load_pricing())
+                wb_pricing.load_pricing(),
+                wb_pricing.custom_pricing())
     except Exception as exc:
         log("pricing inputs unreadable: %s" % exc)
         return None
@@ -3543,7 +3544,8 @@ def _pricing_unchanged(previous, current):
     if previous is None or current is None:
         return False
     return (previous[0] == current[0] and previous[1] is current[1]
-            and previous[2] is current[2] and previous[3] is current[3])
+            and previous[2] is current[2] and previous[3] is current[3]
+            and previous[4] is current[4])
 
 
 # ---------------------------------------------------------------------------
@@ -3566,6 +3568,8 @@ def _pricing_unchanged(previous, current):
 #   * unresolved     上述行里整条时间线都没提到的模型（解析扫过全部行）。
 #   * backfilled     上述行里出现过回填解析（解析扫过全部行）。
 #   * builtin        用到内置快照时，内置价目表文档的内容摘要。
+#   * custom         配置了自定义价表时，pricing-custom.json 的内容摘要
+#                    （改自定义单价必须判废重折；文件不存在时 None）。
 #
 # 判定侧 _pricing_used_unchanged() 从当前价表重算同一份记录并逐项比对，不等
 # 就判废重折；相等的部分保证「重折会给出同样的数」。
@@ -3576,14 +3580,14 @@ def _pricing_unchanged(previous, current):
 
 # 记录里的固定字段（进程内构造与 checkpoint 采纳都按这一组校验）。
 _PRICED_FIELDS = ("refs", "timeline", "timeline_at", "timeline_models",
-                  "unresolved", "backfilled", "builtin")
+                  "unresolved", "backfilled", "builtin", "custom")
 
 
 def _pricing_record_new():
     """一份空的状态指纹记录（见上面一节；字段固定、可 JSON 往返）。"""
     return {"refs": {}, "timeline": None, "timeline_at": None,
             "timeline_models": [], "unresolved": [], "backfilled": False,
-            "builtin": None}
+            "builtin": None, "custom": None}
 
 
 def _pricing_record_ok(record):
@@ -3600,7 +3604,7 @@ def _pricing_record_ok(record):
         if not isinstance(pid, str) or not (digest is None
                                             or isinstance(digest, str)):
             return False
-    for field in ("timeline", "builtin"):
+    for field in ("timeline", "builtin", "custom"):
         value = record[field]
         if not (value is None or isinstance(value, str)):
             return False
@@ -3722,7 +3726,11 @@ def _priced_note(priced, row, cost, pricing):
     if cost.get("disabled"):
         return
     source = cost.get("source")
-    if source and source != "builtin":
+    if source == "custom":
+        # 自定义价表的摘要统一在 _pricing_record_close 里记（pricing[4]），
+        # 不占 refs 的 pid 命名空间。
+        pass
+    elif source and source != "builtin":
         if source not in priced["refs"]:
             # 一次扫描里价表不变，同一个 pid 的摘要只算一次：命中记忆之后
             # 这一步就只剩一次成员检查（真机 4.7 万行里只有几个不同 pid）。
@@ -3780,6 +3788,7 @@ def _pricing_record_close(priced, pricing):
     if priced is None or pricing is None:
         return
     priced["timeline"] = _pricing_timeline_digest(pricing[2], priced)
+    priced["custom"] = _object_digest(pricing[4]) if pricing[4] else None
 
 
 def _pricing_used_unchanged(record, pricing):
@@ -3809,6 +3818,9 @@ def _pricing_used_unchanged(record, pricing):
     if record["builtin"] is not None:
         if _object_digest(pricing[3]) != record["builtin"]:
             return False
+    custom_digest = _object_digest(pricing[4]) if pricing[4] else None
+    if record["custom"] != custom_digest:
+        return False
     return True
 
 
