@@ -241,16 +241,16 @@ class PricingRefresherSwitchTests(unittest.TestCase):
 
     def test_run_once_refuses_while_off_without_touching_the_network(self):
         def boom():
-            raise AssertionError("fetch_openrouter must not run while off")
-        original = wb_pricing.fetch_openrouter
-        wb_pricing.fetch_openrouter = boom
+            raise AssertionError("fetch_modelsdev must not run while off")
+        original = wb_pricing.fetch_modelsdev
+        wb_pricing.fetch_modelsdev = boom
         try:
             wb_settings.set_pricing_enabled(self.accounts, False)
             refresher = wb_pricing.PriceRefresher(interval_minutes=1)
             refresher.log = lambda msg: None
             self.assertEqual(refresher.run_once(), (False, "价估算已关闭"))
         finally:
-            wb_pricing.fetch_openrouter = original
+            wb_pricing.fetch_modelsdev = original
 
     def test_the_loop_does_not_fetch_while_off_and_resumes_when_on(self):
         calls = []
@@ -284,8 +284,11 @@ class PricingRefresherSwitchTests(unittest.TestCase):
 
     def test_a_normal_restart_with_a_timeline_does_not_refetch(self):
         # The pre-existing behaviour the catch-up must not disturb: a restart
-        # that already has prices waits out the interval instead of fetching.
+        # that already has prices (from the current catalogue) waits out the
+        # interval instead of fetching.
         self._seed_timeline()
+        with open(wb_pricing.source_marker_path(), "w", encoding="utf-8") as fh:
+            json.dump({"source": wb_pricing.MODELSDEV_URL}, fh)
         calls = []
         wb_settings.set_pricing_enabled(self.accounts, True)
         refresher = self._refresher(30, calls)

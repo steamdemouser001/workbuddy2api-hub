@@ -73,32 +73,36 @@ class PricingEngineTests(unittest.TestCase):
         # These are priced conditionally upstream. If the bands were lost in
         # transit the estimate would silently revert to the base price for
         # exactly the models where that is wrong.
-        for mid in ("hy4-preview-f", "hy3", "hy3-x", "gpt-6-astra",
-                    "gpt-5.5", "grok-4.7"):
+        for mid in ("gpt-6-astra", "gpt-5.6-sol", "gpt-5.5", "gpt-5.4",
+                    "grok-4.7", "minimax-m3"):
             entry = self.pricing["models"].get(mid)
             self.assertIsNotNone(entry, mid)
             self.assertIn("bands", entry, mid)
 
-    def test_time_banded_model_picks_its_band(self):
-        entry = self.pricing["models"]["hy4-preview-f"]
+    def test_length_banded_model_picks_its_band(self):
+        entry = self.pricing["models"]["gpt-6-astra"]
         bands = entry["bands"]
         factor = self.pricing["meta"]["usd_cny"]
         # The bands must really differ, or matching one of them proves nothing.
         self.assertNotEqual(bands[0]["flat"]["input_cache_miss"],
-                            bands[1]["flat"]["input_cache_miss"])
-        row = {"model": "hy4-preview-f", "prompt_tokens": 1000000,
+                            entry["flat"]["input_cache_miss"])
+        threshold = bands[0]["min_prompt_tokens"]
+        row = {"model": "gpt-6-astra", "at": _AT,
+               "prompt_tokens": threshold + 1,
                "cached_tokens": 0, "completion_tokens": 0}
-        # 02:00 UTC lands in the first band, 17:00 UTC in the second.
-        row["at"] = utc_ts("2026-09-30 02:00:00")
         got = wb_pricing.compute_row(row, pricing=self.pricing)
         self.assertEqual(got["band"], 0)
         self.assertAlmostEqual(
-            got["cny"], bands[0]["flat"]["input_cache_miss"] * factor, places=6)
-        row["at"] = utc_ts("2026-09-30 17:00:00")
+            got["cny"],
+            bands[0]["flat"]["input_cache_miss"] * row["prompt_tokens"] / 1e6 * factor,
+            places=6)
+        row["prompt_tokens"] = threshold - 1
         got = wb_pricing.compute_row(row, pricing=self.pricing)
-        self.assertEqual(got["band"], 1)
+        self.assertIsNone(got["band"])
         self.assertAlmostEqual(
-            got["cny"], bands[1]["flat"]["input_cache_miss"] * factor, places=6)
+            got["cny"],
+            entry["flat"]["input_cache_miss"] * row["prompt_tokens"] / 1e6 * factor,
+            places=6)
 
     def test_band_lookup_is_by_utc_window(self):
         entry = {
@@ -341,11 +345,15 @@ class PricingMatcherTests(unittest.TestCase):
 
     def test_snapshot_reflects_the_matchers_choice(self):
         # hy4-preview-f only exists under a different name upstream, so it
-        # must appear in the snapshot through the override.
+        # must appear in the snapshot through the override (the ref may be a
+        # models.dev provider key whose leaf name matches the old mapping).
         entry = self._snapshot_entry("hy4-preview-f")
-        self.assertEqual(entry["or_id"], wb_pricing.OVERRIDES["hy4-preview-f"])
-        self.assertEqual(entry["source"], "openrouter")
-        # A model the catalogue knows and OpenRouter names identically is
+        self.assertEqual(entry["via"], "override")
+        self.assertEqual(wb_pricing.normalize(entry["or_id"].split("/")[-1]),
+                         wb_pricing.normalize(
+                             wb_pricing.OVERRIDES["hy4-preview-f"].split("/")[-1]))
+        self.assertEqual(entry["source"], "modelsdev")
+        # A model the catalogue knows and models.dev names identically is
         # matched automatically, with no override behind it.
         self.assertNotIn("kimi-k2.6", wb_pricing.OVERRIDES)
         auto = self._snapshot_entry("kimi-k2.6")
@@ -383,7 +391,7 @@ class PricingPolicyTests(unittest.TestCase):
 
     @staticmethod
     def _entry(rate, or_id="vendor/m"):
-        return {"display": "m", "source": "openrouter", "currency": "USD",
+        return {"display": "m", "source": "modelsdev", "currency": "USD",
                 "unit": 1000000, "or_id": or_id,
                 "flat": {"input_cache_hit": rate, "input_cache_miss": rate,
                          "output": rate}}

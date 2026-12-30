@@ -281,7 +281,7 @@ class RowDetailTests(PricingFixtureMixin):
         shipped = wb_pricing.load_pricing().get("models") or {}
         pick = None
         for model, entry in shipped.items():
-            if entry.get("flat"):
+            if entry.get("flat") and entry.get("via") in (None, "direct"):
                 pick = model
                 break
         self.assertIsNotNone(pick, "出厂快照里没有带价的模型")

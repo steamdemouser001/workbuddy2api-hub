@@ -75,12 +75,15 @@ class PricingTestCase(unittest.TestCase):
         self._previous_settings = wb_pricing._settings_dir_override
         wb_pricing.set_data_dir(self.dir)
         wb_pricing.set_settings_dir(self.accounts)
-        self._fetch = wb_pricing.fetch_openrouter
+        self._fetch = wb_pricing.fetch_modelsdev
+        self._fx = wb_pricing.fetch_usd_cny
         self._live = wb_pricing._live_index["models"]
-        wb_pricing.fetch_openrouter = lambda: dict(OR)
+        wb_pricing.fetch_modelsdev = lambda: dict(OR)
+        wb_pricing.fetch_usd_cny = lambda: wb_pricing.USD_CNY
 
     def tearDown(self):
-        wb_pricing.fetch_openrouter = self._fetch
+        wb_pricing.fetch_modelsdev = self._fetch
+        wb_pricing.fetch_usd_cny = self._fx
         wb_pricing.set_settings_dir(self._previous_settings)
         wb_pricing.set_data_dir(self._previous_dir)
         wb_pricing.remember_live_index(None)
@@ -394,7 +397,7 @@ class OnDemandPricingTests(PricingTestCase):
                "completion_tokens": 0, "cached_tokens": 0}
         cost = wb_pricing.cost_for_row(row)
         self.assertTrue(cost["known"])
-        self.assertAlmostEqual(cost["cny"], 0.2 * wb_pricing.USD_CNY, places=6)
+        self.assertAlmostEqual(cost["cny"], 0.2 * wb_pricing.usd_cny(), places=6)
         self.assertEqual(cost["source"], pid)
 
     def test_the_registered_price_is_what_the_row_is_stamped_with(self):
@@ -404,7 +407,7 @@ class OnDemandPricingTests(PricingTestCase):
                "cached_tokens": 0}
         cost = wb_pricing.cost_for_row(row)
         self.assertTrue(cost["known"])
-        self.assertAlmostEqual(cost["cny"], 0.2 * wb_pricing.USD_CNY, places=6)
+        self.assertAlmostEqual(cost["cny"], 0.2 * wb_pricing.usd_cny(), places=6)
         self.assertEqual(cost["source"], pid)
 
     def test_a_miss_returns_none_and_writes_nothing(self):
@@ -440,7 +443,7 @@ class OnDemandPricingTests(PricingTestCase):
                "cached_tokens": 0}
         cost = wb_pricing.cost_for_row(row)
         self.assertTrue(cost["known"])
-        self.assertAlmostEqual(cost["cny"], 0.25 * wb_pricing.USD_CNY, places=6)
+        self.assertAlmostEqual(cost["cny"], 0.25 * wb_pricing.usd_cny(), places=6)
 
     def test_concurrent_first_requests_register_once(self):
         results = []
@@ -570,6 +573,20 @@ class VariantInheritanceTests(PricingTestCase):
 
 class GapReportTests(PricingTestCase):
     """What the panel shows for models that still have no price."""
+
+    def setUp(self):
+        super().setUp()
+        # These cases pin the gap categories with the fixture catalogue only;
+        # the shipped snapshot now covers several of the names they use, so
+        # treat it as empty here (the snapshot itself is tested elsewhere).
+        self._shipped = unittest.mock.patch.object(
+            wb_pricing, "load_pricing",
+            return_value={"meta": {"usd_cny": wb_pricing.USD_CNY}, "models": {}})
+        self._shipped.start()
+
+    def tearDown(self):
+        self._shipped.stop()
+        super().tearDown()
 
     def test_the_report_categorises_every_kind(self):
         items, summary = wb_pricing.gap_items(OR, None, None, variants=True)

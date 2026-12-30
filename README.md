@@ -41,7 +41,7 @@ This project is for protocol research and personal use only. Prefer the official
 - **账号接入**：看板点链接走浏览器 OAuth；Windows 上还能直接从运行中的桌面客户端导入（加密 token 就地解密），macOS / Linux 可手动粘贴解码密钥后导入；
 - **每日自动化**：国内版签到 / 成长与积分任务 / 猫猫旅行；国际版每日活跃打卡（真跑完网页会话）；后台调度器按 09:00 & 21:00、22:00、01:00 排程；
 - **限额护栏**：保留积分 · 每日 Token · 每日积分 · 按模型 Token 四条账号级护栏，单账号独立计数，本地 0 点解封（默认全部关闭）；
-- **OpenRouter 价估算**：把 token 折算成等价花费（人民币 / 美元可切），逐条请求可悬停查看定价来源；
+- **模型价估算（models.dev）**：把 token 折算成等价花费（人民币 / 美元可切），逐条请求可悬停查看定价来源；
 - **多 Key 与出口绑定**：每个 Key 可固定走国际版或国内版、可限定模型，用量按 Key 归属；
 - **Web 看板**：指标卡片、模型性能与用量大表、请求流水、账号与任务管理一屏可查。
 
@@ -184,7 +184,7 @@ python tests/run_all.py            # 全部套件
 python tests/run_all.py realm      # 只跑名字里含 realm 的
 ```
 
-- 258 个套件：193 个 Python + 65 个 JS；JS 需要 PATH 上有 `node`，缺失时会跳过并提示。
+- 259 个套件：194 个 Python + 65 个 JS；JS 需要 PATH 上有 `node`，缺失时会跳过并提示。
 - `tests/_mobile_check.py` 是独立的 Playwright 手机/桌面布局检查器（需自行安装 Playwright），按需手动运行，不在上面的套件集里。
 - CI（`.github/workflows/tests.yml`）跑同一条命令：Ubuntu 上 python 3.9 与 3.12（3.9 是本项目声称的最低版本），Windows 上 python 3.12；推送 `v*` tag 时额外断言 **tag == 源码版本**（`-ci` 演练 tag 豁免）。
 
@@ -240,18 +240,19 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 - 某个出口的全部账号都达额时，该出口的请求返回 `429`（文案说明本地 0 点恢复，`Retry-After` 指向 0 点）。
 - 存储：`accounts/settings.json` 里的一组 `limits` 映射（`{"global": …, "intl": …, "cn": …}`，`null` 表示继承全局）；旧版写在外层的四个扁平键会在第一次读取时自动折入。
 
-### 6. OpenRouter 价估算（等价 token 花费）
+### 6. 模型价估算（等价 token 花费）
 
-把每条请求的 token 消耗按 **OpenRouter 公布的模型价**折算成等价金额，回答「这些 token 放在 OpenRouter 上值多少钱」——与账号实际扣除的积分是两个口径，看板里并列显示：
+把每条请求的 token 消耗按 **models.dev 公布的模型标价**折算成等价金额，回答「这些 token 按目录标价值多少钱」——与账号实际扣除的积分是两个口径，看板里并列显示：
 
 - **总开关**（「设置 → 模型价格估算」，默认开启）：关掉后价格列、「API 等价花费」卡片、取价控件与未定价清单一起隐藏，后端也不再取价与折算；重新打开会立刻抓一次价并**补算关闭期间的请求**（历史日志一个字不改，金额始终是读时算的）。
-- **计价口径**：输入按缓存命中 / 未命中两档单价拆分，输出单独单价，乘 token 数再按汇率折算；输出的 token 数取上游 `completion_tokens`（已包含推理 token，不另计）。按条件定价的模型（按输入长度或按 UTC 时段）按每条请求取最紧的那一档。
-- **定价来源**：OpenRouter 模型目录的**模型级公布价**。OpenRouter 把它定义为该模型 top provider 的价——对多 provider 模型通常就是最低档（实测 `deepseek-v4.1-flash` 的模型级价只比 34 家 provider 的最低价高 5%）。这组数字只用于「这些 token 放在 OpenRouter 上值多少钱」的参考估算，**不等于 WorkBuddy 官方价，也不能用于结算**。每份价格按内容存成一条「定价策略」，每条请求只记引用了哪条策略，所以之后调价不会改写历史数字；`wb_pricing.py` 另内嵌一份快照作出厂价。
-- **刷新**：「设置 → 定价刷新」默认每 5 分钟一次（填 0 关闭）；只有价格真的变了才写策略与时间轴，价格不动时每轮只是一次 HTTP GET。面板可看当前生效策略、上次 / 下次取价时间与失败原因，也能点「立即取价」。
+- **计价口径**：输入按缓存命中 / 未命中两档单价拆分，输出单独单价，乘 token 数再按汇率折算；输出的 token 数取上游 `completion_tokens`（已包含推理 token，不另计）。按条件定价的模型（models.dev 的 `tiers` 上下文长度档）按每条请求的输入长度取最紧的那一档。
+- **定价来源**：models.dev `api.json`。同一模型在数百个 provider 下价格不同，取价口径为**优先厂商官方 provider**（deepseek / openai / google / zai / moonshotai / minimax / anthropic / xai 等），没有官方条目时取多数 provider 一致价（排除 0/0 免费条目）；这组数字只用于参考估算，**不等于 WorkBuddy 官方价，也不能用于结算**。每份价格按内容存成一条「定价策略」，每条请求只记引用了哪条策略，所以之后调价不会改写历史数字；`wb_pricing.py` 另内嵌一份快照作出厂价。
+- **汇率**：来自 apihz 汇率接口（`https://cn.apihz.cn/api/jinrong/huilv.php`，USD→CNY），每次取价时刷新并缓存到 `usage/pricing-fx.json`；抓取失败依次沿用上次成功汇率 → 快照汇率 → 静态兜底 7.10。汇率变化会生成新策略（与价格变化同一套逻辑）。
+- **刷新**：「设置 → 定价刷新」默认每 5 分钟一次（填 0 关闭）；models.dev 请求带 gzip 与 ETag，内容未变时 304 复用内存缓存；只有价格或汇率真的变了才写策略与时间轴。面板可看当前生效策略、上次 / 下次取价时间与失败原因，也能点「立即取价」。
 - **新增模型自动取价**：候选清单 = 内置目录 ∪ 网关实时目录，上游新上架的名字 5 分钟内进入取价；两次取价之间就被调用也会按需补价（请求路径不发网络请求）。匹配顺序：面板手填覆盖 → 人工覆盖表 → 同名唯一命中 → 变体后缀继承（剥 `-lkeap` / `-taiji` / `-volc` / `-sg` 等，仍要求唯一命中），继承可在设置里整体关掉。
 - **按模型校准**：在 `usage/pricing-markup.json` 写 `{"deepseek-v4.1-flash": 5.36}` 之类的系数，估算金额会乘以它；文件缺失或值非法时按 1.0。它只影响读时估算，不改写历史策略。
-- **自定义三档单价**：在 `usage/pricing-custom.json` 按模型写 `currency`（`CNY` / `USD`，默认 `CNY`）、`unit`（默认 `1000000`）和 `input_cache_hit` / `input_cache_miss` / `output` 三档单价，例如 `{"deepseek-v4.1-flash": {"currency": "CNY", "unit": 1000000, "input_cache_hit": 0.02, "input_cache_miss": 1, "output": 4}}`。命中自定义价表的模型优先于 OpenRouter 策略与 `pricing-markup.json` 倍率，热加载、不改写历史策略与用量行；`/pricing` 的 `current` 会标为「自定义价」，请求悬停显示「自定义价（usage/pricing-custom.json）」。缺失/损坏/缺 `input_cache_miss` 或 `output` 的条目忽略，回落到原策略。
-- **未定价可见**：`/pricing` 列出未定价模型及分类（别名 / OpenRouter 无对应 / 剥后缀后无唯一基准）与相似候选（仅建议，不自动采用），可在「设置 → 定价刷新」为某条手填 OpenRouter id 并登记（写 `pricing-overrides.json`，不改源码，登记后立即取价）。
+- **自定义三档单价**：在 `usage/pricing-custom.json` 按模型写 `currency`（`CNY` / `USD`，默认 `CNY`）、`unit`（默认 `1000000`）和 `input_cache_hit` / `input_cache_miss` / `output` 三档单价，例如 `{"deepseek-v4.1-flash": {"currency": "CNY", "unit": 1000000, "input_cache_hit": 0.02, "input_cache_miss": 1, "output": 4}}`。命中自定义价表的模型优先于 models.dev 策略与 `pricing-markup.json` 倍率，热加载、不改写历史策略与用量行；`/pricing` 的 `current` 会标为「自定义价」，请求悬停显示「自定义价（usage/pricing-custom.json）」。缺失/损坏/缺 `input_cache_miss` 或 `output` 的条目忽略，回落到原策略。
+- **未定价可见**：`/pricing` 列出未定价模型及分类（别名 / models.dev 无对应 / 剥后缀后无唯一基准）与相似候选（仅建议，不自动采用），可在「设置 → 定价刷新」为某条手填 models.dev 条目（`provider/model`）并登记（写 `pricing-overrides.json`，不改源码，登记后立即取价）。
 - **展示位置**：数据看板「API 等价花费」卡片、各账号用量透视与模型性能表**最后一列**、网关页「估算价格」卡片、最近请求**最后一列**（悬停可看完整定价链：三档原始单价、汇率、匹配证据、策略 id 与补算标记 `*`）。
 - **人民币 / 美元**一键切换（记在浏览器本地）；快照覆盖不到的模型显示 `—`，不猜数字。
 
@@ -548,7 +549,7 @@ export ANTHROPIC_API_KEY="你在看板设置中添加并绑定的API_Key"
 | GET | /v1/balance-summary | 当前 API Key 所属区域的启用账号积分汇总；只读内存快照、不发上游请求，不返回账号身份 |
 | GET | /pricing | 定价状态：当前生效策略、上次/下次取价时间、未定价清单（分类 + 候选） |
 | POST | /pricing/refresh | 立即取一次价（需面板会话） |
-| POST | /pricing/mapping | 手填 / 清除「模型 → OpenRouter id」运行期映射，随后自动取价（需面板会话） |
+| POST | /pricing/mapping | 手填 / 清除「模型 → models.dev 条目」运行期映射，随后自动取价（需面板会话） |
 | GET | /agents | 客户端探测概览、支持的模型清单及网关连接地址 |
 | GET | /agents/cli | 智能体配置器源码（供远程机器直接 `curl` 取用，免面板鉴权；与仓库内 `wb_agents.py` 逐字节一致） |
 | POST | /agents/apply | 一键写入客户端配置并备份原件（需面板会话） |
@@ -576,6 +577,7 @@ export ANTHROPIC_API_KEY="你在看板设置中添加并绑定的API_Key"
 ## 六、版本更新记录 (Changelog)
 
 <!-- 发版时：把下面的 Unreleased 段落整理成新版本号（## vX.Y.Z），整体移入 docs/CHANGELOG.md 顶部 -->
+- **模型取价改 models.dev + 汇率改 apihz**：模型价改从 `https://models.dev/api.json` 抓取（gzip + ETag，304 复用内存缓存），按「厂商官方 provider 优先，无官方条目取多数 provider 一致价（排除免费 0 价）」生成目录，`cost.input` / `cost.output` / `cost.cache_read` 映射到三档价，`cost.tiers` 上下文档转条件档位；`deepseek-v4.1-flash` 指到官方 `deepseek/deepseek-flash`。USD/CNY 汇率改由 apihz 接口（`https://cn.apihz.cn/api/jinrong/huilv.php`）提供，刷新时抓取并缓存到 `usage/pricing-fx.json`，失败依次回退上次汇率 / 快照汇率 / 7.10。重新生成 `pricing/pricing.json` 与 `wb_pricing.py` 内嵌快照；面板文案「OpenRouter 价估算」改为「模型价估算」。新增 `tests/_test_pricing_modelsdev.py`（10 项）。 / **models.dev pricing + apihz exchange rate**: model prices now come from `https://models.dev/api.json` (gzip + ETag with a 304 in-memory cache), with vendor-official providers preferred and a mode fallback across providers (free 0/0 entries excluded); `cost.input` / `cost.output` / `cost.cache_read` map to the three rates and `cost.tiers` becomes length bands. USD/CNY comes from the apihz rate API and is cached in `usage/pricing-fx.json`, falling back to the last rate, the snapshot rate, then 7.10. Regenerates `pricing/pricing.json` and the inline snapshot; the panel labels change from OpenRouter to models.dev. Adds `tests/_test_pricing_modelsdev.py` (10 checks).
 - **自定义三档单价 + 页面刷新按钮**：新增 `usage/pricing-custom.json` 运行期自定义价表，按模型设置 `currency`（CNY/USD）、`unit` 与 `input_cache_hit` / `input_cache_miss` / `output` 三档单价，优先于 OpenRouter 策略与 `pricing-markup.json` 倍率，热加载且不改写历史；`/pricing` 与请求悬停标明「自定义价」。账号页与数据看板页头各新增「刷新」按钮；bfcache 返回（`pageshow persisted`）时补一次数据刷新。新增 `tests/_test_pricing_custom.py`（9 项）与 `tests/_test_page_refresh_buttons.js`。 / **Custom three-rate pricing + page refresh buttons**: adds the runtime `usage/pricing-custom.json` table (per-model `currency` CNY/USD, `unit`, and `input_cache_hit` / `input_cache_miss` / `output`), taking precedence over OpenRouter policies and `pricing-markup.json`, hot-reloaded without rewriting history; `/pricing` and request tooltips label it as custom pricing. The accounts page and analytics page headers gain Refresh buttons, and a `pageshow persisted` listener refreshes data after a bfcache restore. Adds `tests/_test_pricing_custom.py` (9 checks) and `tests/_test_page_refresh_buttons.js`.
 - **面板卡片新增临期积分统计**：国际版/国内版卡片在「总积分」旁分别显示临期积分——当前生效 `expiring_window_days` 窗口内会真正作废的剩余积分包之和（全部账号含停用；窗口为 0 时显示 —），口径与「临期积分优先」一致；账号视图新增 `expiringCredits` / `expiringWindowDays` 字段，`expiring_credits()` 与 `soonest_expiring_days()` 共用同一套积分包过滤规则。新增 `tests/_test_credits_expiring_card.js` 与 4 项 Python 断言。 / **Expiring-credits total on the realm cards**: the Global and China cards now show expiring credits next to total credits - the sum of remaining credits in packages that will really lapse within the effective `expiring_window_days` (all accounts, disabled included; shows — when the window is off), matching the "expiring credits first" rule. Account views gain `expiringCredits` / `expiringWindowDays`, and `expiring_credits()` shares its package filter with `soonest_expiring_days()`. Adds `tests/_test_credits_expiring_card.js` and 4 Python assertions.
 - **面板导航与账号操作**：优化窄屏布局，版本卡片支持键盘切换；批量操作默认折叠，搜索与状态筛选可一键清除。 / **Panel navigation and account controls**: Improved narrow-screen layout and keyboard access to realm cards. Bulk actions are collapsed by default; search and status filters can be reset together.

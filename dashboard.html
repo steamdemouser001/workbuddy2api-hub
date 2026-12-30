@@ -2039,10 +2039,10 @@ tbody tr:hover{background:var(--panel2)}
     'Key 维度只从本次升级之后开始记录：更早的请求没有这个字段，会一直留在「(切换前)」里且不会再增长。': 'Per-key attribution starts only with this upgrade: earlier requests have no such field, so they stay under (before switch) and never grow.',
     '收起「(切换前)」': 'Collapse "(before switch)"',
     '只影响这张表的显示，不改变任何统计口径：收起后那一行的用量依然计入合计': 'Only changes how this table is drawn, not any accounting: a folded row still counts toward the totals',
-    'OpenRouter 价估算': 'OpenRouter estimate',
-    'OpenRouter 价估算：按 OpenRouter 公布的模型价折算，覆盖该账号在所选区间内的请求；按条件定价的模型（输入长度阈值或时段）按每条请求取档；单条请求实际用的策略、三档单价与匹配来源见「最近请求」里那条的悬停提示': 'OpenRouter estimate: converted from the model prices OpenRouter publishes, covering the requests of this account in the selected range; conditionally priced models (input-length thresholds or time windows) are tiered per request; the policy a single request actually used, its three unit prices and the match source are in the hover tip of that row in Recent requests',
-    'OpenRouter 价估算：按该行（模型·区域·账号）的 token 消耗折算；按条件定价的模型（输入长度阈值或时段）按每条请求取档；单条请求实际用的策略、三档单价与匹配来源见「最近请求」里那条的悬停提示': 'OpenRouter estimate: converted from the token usage of this row (model · region · account); conditionally priced models (input-length thresholds or time windows) are tiered per request; the policy a single request actually used, its three unit prices and the match source are in the hover tip of that row in Recent requests',
-    'OpenRouter 无对应': 'no OpenRouter match',
+    '模型价估算': 'models.dev estimate',
+    '模型价估算：按 models.dev 公布的模型价折算，覆盖该账号在所选区间内的请求；按条件定价的模型（输入长度阈值）按每条请求取档；单条请求实际用的策略、三档单价与匹配来源见「最近请求」里那条的悬停提示': 'models.dev estimate: converted from the model prices models.dev publishes, covering the requests of this account in the selected range; conditionally priced models (input-length thresholds) are tiered per request; the policy a single request actually used, its three unit prices and the match source are in the hover tip of that row in Recent requests',
+    '模型价估算：按该行（模型·区域·账号）的 token 消耗折算；按条件定价的模型（输入长度阈值）按每条请求取档；单条请求实际用的策略、三档单价与匹配来源见「最近请求」里那条的悬停提示': 'models.dev estimate: converted from the token usage of this row (model · region · account); conditionally priced models (input-length thresholds) are tiered per request; the policy a single request actually used, its three unit prices and the match source are in the hover tip of that row in Recent requests',
+    'models.dev 无对应': 'no models.dev match',
     'Token 消耗与推理指标透视': 'Token usage and reasoning metrics',
     'WorkBuddy 独立桌面客户端 (WB)': 'WorkBuddy standalone desktop client (WB)',
     'WorkBuddy 用量看板': 'WorkBuddy Usage Dashboard',
@@ -2369,7 +2369,7 @@ tbody tr:hover{background:var(--panel2)}
     '就绪 ·': 'Ready ·',
     '展开本页导航': 'Expand section navigation',
     '展开查看每个模型当前生效的策略': 'Expand to see the policy currently in effect for each model',
-    '展开逐条查看 / 手填 OpenRouter id': 'Expand to inspect entry by entry / enter an OpenRouter id by hand',
+    '展开逐条查看 / 手填 models.dev id': 'Expand to inspect entry by entry / enter a models.dev id by hand',
     '展示当前视图下官方对话大模型、上下文容量、推理/视觉能力、思考控制、默认采样参数及在售倍率': 'Official chat models in the current view, with their context size, reasoning/vision abilities, thinking controls, default sampling parameters and current rate',
     '巡检中...': 'Checking...',
     '工具': 'Tools',
@@ -2536,8 +2536,8 @@ tbody tr:hover{background:var(--panel2)}
     '拉取积分明细失败:': 'Fetching credit details failed:',
     '按 24h 估算': 'est. from last 24h',
     '按 API Key 的消耗归属': 'Usage attributed by API key',
-    '按 OpenRouter 公布的模型价折算的等价 token 花费': 'Equivalent token cost converted from the model prices OpenRouter publishes',
-    '按 OpenRouter 模型价折算的等价 token 花费': 'Equivalent token cost converted from OpenRouter model prices',
+    '按 models.dev 公布的模型价折算的等价 token 花费': 'Equivalent token cost converted from the model prices models.dev publishes',
+    '按 models.dev 模型价折算的等价 token 花费': 'Equivalent token cost converted from models.dev model prices',
     '按模型每日 Token 限额': 'Daily token limit per model',
     '按需补价': 'price on demand',
     '探测中...': 'Probing...',
@@ -2956,7 +2956,7 @@ tbody tr:hover{background:var(--panel2)}
     '网关实时目录里新增的模型，上游新上架的名字无需改代码就会进入下一轮取价；两次取价之间就被调用的新模型，第一笔请求即按内存里的目录': 'models newly added to the live catalog of the gateway; names upstream has just listed enter the next price fetch with no code change, and a new model called between two fetches is',
     '网关平均生成速度': 'Gateway average generation speed',
     '网关日志已清空': 'Gateway logs cleared',
-    '网关每隔这段时间去 OpenRouter 取一次价：每个模型每份不同的价格存成一条': 'The gateway fetches prices from OpenRouter every so often: each distinct price set of a model is stored as one',
+    '网关每隔这段时间去 models.dev 取一次价：每个模型每份不同的价格存成一条': 'The gateway fetches prices from models.dev every so often: each distinct price set of a model is stored as one',
     '网关设置': 'Gateway settings',
     '面板密码与界面语言、API Key 与出口绑定、代理槽与限额、Mihomo、价格估算、出站身份与本地网络工具。': 'Panel password and UI language, API Keys and exit binding, proxy slots and quotas, price estimation, outbound identity and local web tools.',
     '估算价格': 'Estimated cost',
@@ -3279,7 +3279,7 @@ tbody tr:hover{background:var(--panel2)}
     '粘贴解码密钥：64 位 hex，或 44 字符 base64': 'Paste the decryption key: 64-hex, or 44-char base64',
     '）的模型默认按': ') are, by default,',
     '），加密凭据可直接导入。': '); encrypted credentials can be imported directly.',
-    '，OpenRouter 原始价，未折算）': ', OpenRouter raw price, unconverted)',
+    '，models.dev 原始价，未折算）': ', models.dev raw price, unconverted)',
     '，共增加 +': ', plus',
     '，建议立即修改。': '. Please change it now.',
     '，无效': ', invalid',
@@ -3779,8 +3779,8 @@ tbody tr:hover{background:var(--panel2)}
     "API Key 与出口绑定": "API Key 與出口繫結",
     "GitHub 项目仓库": "GitHub 專案倉庫",
     "Key 维度只从本次升级之后开始记录：更早的请求没有这个字段，会一直留在「(切换前)」里且不会再增长。": "Key 維度只從本次升級之後開始記錄：更早的請求沒有這個欄位，會一直留在「(切換前)」裡且不會再增長。",
-    "OpenRouter 价估算：按 OpenRouter 公布的模型价折算，覆盖该账号在所选区间内的请求；按条件定价的模型（输入长度阈值或时段）按每条请求取档；单条请求实际用的策略、三档单价与匹配来源见「最近请求」里那条的悬停提示": "OpenRouter 價估算：按 OpenRouter 公佈的模型價折算，覆蓋該帳號在所選區間內的請求；按條件定價的模型（輸入長度閾值或時段）按每條請求取檔；單條請求實際用的策略、三檔單價與匹配來源見「最近請求」裡那條的懸停提示",
-    "OpenRouter 价估算：按该行（模型·区域·账号）的 token 消耗折算；按条件定价的模型（输入长度阈值或时段）按每条请求取档；单条请求实际用的策略、三档单价与匹配来源见「最近请求」里那条的悬停提示": "OpenRouter 價估算：按該行（模型·區域·帳號）的 token 消耗折算；按條件定價的模型（輸入長度閾值或時段）按每條請求取檔；單條請求實際用的策略、三檔單價與匹配來源見「最近請求」裡那條的懸停提示",
+    "模型价估算：按 models.dev 公布的模型价折算，覆盖该账号在所选区间内的请求；按条件定价的模型（输入长度阈值）按每条请求取档；单条请求实际用的策略、三档单价与匹配来源见「最近请求」里那条的悬停提示": "模型價估算：按 models.dev 公佈的模型價折算，覆蓋該帳號在所選區間內的請求；按條件定價的模型（輸入長度閾值）按每條請求取檔；單條請求實際用的策略、三檔單價與匹配來源見「最近請求」裡那條的懸停提示",
+    "模型价估算：按该行（模型·区域·账号）的 token 消耗折算；按条件定价的模型（输入长度阈值）按每条请求取档；单条请求实际用的策略、三档单价与匹配来源见「最近请求」里那条的悬停提示": "模型價估算：按該行（模型·區域·帳號）的 token 消耗折算；按條件定價的模型（輸入長度閾值）按每條請求取檔；單條請求實際用的策略、三檔單價與匹配來源見「最近請求」裡那條的懸停提示",
     "WorkBuddy 网关看板": "WorkBuddy 閘道看板",
     "[task_runner] 正在启动全自动任务接取、事件上报与奖励领取流水...": "[task_runner] 正在啟動全自動任務接取、事件上報與獎勵領取流水...",
     "] 吗？密钥会被抹掉且无法恢复；看板里它已经产生的历史用量仍会保留这个名字。": "] 嗎？金鑰會被抹掉且無法恢復；看板裡它已經產生的歷史用量仍會保留這個名字。",
@@ -3926,7 +3926,7 @@ tbody tr:hover{background:var(--panel2)}
     "把全部账号（含另一个版本）的出站身份切到下一个：WB → VSC → CLI": "把全部帳號（含另一個版本）的出站身份切到下一個：WB → VSC → CLI",
     "尚未选择文件。": "尚未選擇檔案。",
     "展开查看每个模型当前生效的策略": "展開檢視每個模型目前生效的策略",
-    "展开逐条查看 / 手填 OpenRouter id": "展開逐條檢視 / 手填 OpenRouter id",
+    "展开逐条查看 / 手填 models.dev id": "展開逐條檢視 / 手填 models.dev id",
     "展示当前视图下官方对话大模型、上下文容量、推理/视觉能力、思考控制、默认采样参数及在售倍率": "展示目前檢視下官方對話大模型、上下文容量、推理/視覺能力、思考控制、預設取樣參數及在售倍率",
     "已为": "已為",
     "已为 ": "已為 ",
@@ -3943,7 +3943,7 @@ tbody tr:hover{background:var(--panel2)}
     "已切换为 ": "已切換為 ",
     "已加入账号池": "已加入帳號池",
     "已启用": "已啟用",
-    "已启用 OpenRouter 价估算": "已啟用 OpenRouter 價估算",
+    "已启用 模型价估算": "已啟用 模型價估算",
     "已启用：429 时自动切换出站身份": "已啟用：429 時自動切換出站身份",
     "已启用：余额低于": "已啟用：餘額低於",
     "已启用：国际版打卡走网页通道": "已啟用：國際版打卡走網頁通道",
@@ -4020,7 +4020,7 @@ tbody tr:hover{background:var(--panel2)}
     "批量操作失败:": "批次操作失敗:",
     "批量操作失败: ": "批次操作失敗: ",
     "把 Key 没有绑定出口，它的积分由国际版与国内版两套价格相加而来，只能当量级看。": "把 Key 沒有繫結出口，它的積分由國際版與國內版兩套價格相加而來，只能當量級看。",
-    "按 OpenRouter 公布的模型价折算的等价 token 花费": "按 OpenRouter 公佈的模型價折算的等價 token 花費",
+    "按 models.dev 公布的模型价折算的等价 token 花费": "按 models.dev 公佈的模型價折算的等價 token 花費",
     "按当前范围自动选择分钟/小时/天粒度；柱高为总 Token，折线为请求数。": "按目前範圍自動選擇分鐘/小時/天粒度；柱高為總 Token，折線為請求數。",
     "提示词前缀命中复用比": "提示詞字首命中複用比",
     "搜索包名/代码/来源…": "搜尋包名/程式碼/來源…",
@@ -4132,7 +4132,7 @@ tbody tr:hover{background:var(--panel2)}
     "网关实时目录里新增的模型，上游新上架的名字无需改代码就会进入下一轮取价；两次取价之间就被调用的新模型，第一笔请求即按内存里的目录": "閘道實時目錄裡新增的模型，上游新上架的名字無需改程式碼就會進入下一輪取價；兩次取價之間就被呼叫的新模型，第一筆請求即按記憶體裡的目錄",
     "网关平均生成速度": "閘道平均生成速度",
     "网关日志已清空": "閘道日誌已清空",
-    "网关每隔这段时间去 OpenRouter 取一次价：每个模型每份不同的价格存成一条": "閘道每隔這段時間去 OpenRouter 取一次價：每個模型每份不同的價格存成一條",
+    "网关每隔这段时间去 models.dev 取一次价：每个模型每份不同的价格存成一条": "閘道每隔這段時間去 models.dev 取一次價：每個模型每份不同的價格存成一條",
     "管理账号池与代理出口，查看当日调用量、估算花费、成功率、最近请求与网关模型清单。": "管理帳號池與代理出口，查看當日呼叫量、估算花費、成功率、最近請求與閘道模型清單。",
     "网关设置": "閘道設定",
     "面板密码与界面语言、API Key 与出口绑定、代理槽与限额、Mihomo、价格估算、出站身份与本地网络工具。": "面板密碼與介面語言、API Key 與出口繫結、代理槽與限額、Mihomo、價格估算、出站身份與本地網路工具。",
@@ -4300,7 +4300,7 @@ tbody tr:hover{background:var(--panel2)}
     "）的模型默认按": "）的模型預設按",
     "），加密凭据可直接导入。": "），加密憑據可直接匯入。",
     "，登录后请在「设置」中修改。": "，登入後請在「設定」中修改。",
-    "；关闭后不再向 OpenRouter 取价，也不再折算任何金额，相关列、卡片与取价控件一并隐藏（只留这个开关）。": "；關閉後不再向 OpenRouter 取價，也不再折算任何金額，相關列、卡片與取價控制元件一併隱藏（只留這個開關）。",
+    "；关闭后不再向 models.dev 取价，也不再折算任何金额，相关列、卡片与取价控件一并隐藏（只留这个开关）。": "；關閉後不再向 models.dev 取價，也不再折算任何金額，相關列、卡片與取價控制元件一併隱藏（只留這個開關）。",
     "；变体继承当前已关闭": "；變體繼承目前已關閉",
     "未活跃打卡一键打卡": "未活躍打卡一鍵打卡",
     "今日未打卡账号": "今日未打卡帳號",
@@ -6369,7 +6369,7 @@ body :is(section,.gw-summary,.realm-card,.main-page.page-nav-on>.page-sidebar){b
           <div>
             <h2 style="margin:0">模型价格估算 <em id="setPricingEnabledState"></em></h2>
             <div style="font-size:12px;color:var(--dim);margin-top:4px">
-              按 OpenRouter 上同名模型的价格，把每条请求的 token 折算成人民币，供面板的「OpenRouter 价估算」列与「API 等价花费」卡片使用。OpenRouter 的模型级价取的是 top provider 的价，多 provider 模型通常接近最低档，因此这是参考价，不等于 WorkBuddy 官方价或结算价。<b>默认开启</b>；关闭后不再向 OpenRouter 取价，也不再折算任何金额，相关列、卡片与取价控件一并隐藏（只留这个开关）。<b>重新打开会补算关闭期间的请求</b>：那段请求按之后第一次取到的价折算并标 <code>*</code>，所以关掉再打开不会丢数。
+              按 models.dev 上同名模型的标价，把每条请求的 token 折算成人民币，供面板的「模型价估算」列与「API 等价花费」卡片使用。models.dev 的价优先取厂商官方 provider，没有官方条目时取多数 provider 一致价，因此这是参考价，不等于 WorkBuddy 官方价或结算价。<b>默认开启</b>；关闭后不再向 models.dev 取价，也不再折算任何金额，相关列、卡片与取价控件一并隐藏（只留这个开关）。<b>重新打开会补算关闭期间的请求</b>：那段请求按之后第一次取到的价折算并标 <code>*</code>，所以关掉再打开不会丢数。
             </div>
             <div id="pricingOffNote" style="display:none;font-size:12px;color:var(--dim);margin-top:4px">
               价估算已关闭：不再取价、不再折算金额，价格列与「API 等价花费」卡片一并隐藏；重新打开后会补算关闭期间的请求。
@@ -6377,7 +6377,7 @@ body :is(section,.gw-summary,.realm-card,.main-page.page-nav-on>.page-sidebar){b
             <div id="pricingDetails">
               <h3 style="margin:14px 0 0;font-size:14px">定价刷新 <em id="setPricingState"></em></h3>
               <div style="font-size:12px;color:var(--dim);margin-top:4px">
-                网关每隔这段时间去 OpenRouter 取一次价：每个模型每份不同的价格存成一条<b>定价策略</b>（内容相同就复用同一条，不重复写），并声明「现在生效的是哪一条」。每条请求按它发生时生效的那一条计价，所以之后调价不会改写之前的数字；请求只记它引用的是哪条策略，不内嵌整份价格。取价时还没有价的模型，用之后第一次取到的价补算并标 <code>*</code>。没人引用、又已经不作数的策略会被清掉（每个模型至少留一条，刚取到的那批不动）。取价间隔以<b>分钟</b>计，默认 5 分钟；填 0 表示不自动刷新（仍可用「立即取价」手动取一次）。<span id="setPricingMeta"></span>
+                网关每隔这段时间去 models.dev 取一次价：每个模型每份不同的价格存成一条<b>定价策略</b>（内容相同就复用同一条，不重复写），并声明「现在生效的是哪一条」。每条请求按它发生时生效的那一条计价，所以之后调价不会改写之前的数字；请求只记它引用的是哪条策略，不内嵌整份价格。取价时还没有价的模型，用之后第一次取到的价补算并标 <code>*</code>。没人引用、又已经不作数的策略会被清掉（每个模型至少留一条，刚取到的那批不动）。取价间隔以<b>分钟</b>计，默认 5 分钟；填 0 表示不自动刷新（仍可用「立即取价」手动取一次）。<span id="setPricingMeta"></span>
               </div>
               <div style="font-size:12px;color:var(--dim);margin-top:4px">
                 取价输入 = 内置目录 <b>∪</b> 网关实时目录里新增的模型，上游新上架的名字无需改代码就会进入下一轮取价；两次取价之间就被调用的新模型，第一笔请求即按内存里的目录<b>按需补价</b>。名字带渠道后缀（如 <code>-lkeap</code>）的模型默认按<b>变体后缀继承</b>向基准模型取价（要求唯一命中，命不中照旧显示未定价）；关掉开关即恢复「只有覆盖表与同名匹配才定价」。
@@ -8996,7 +8996,7 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;
 const ms = v => v == null ? '—' : (v >= 1000 ? (v/1000).toFixed(2) + ' s' : Math.round(v) + ' ms');
 const pct = v => v == null ? '—' : v.toFixed(1) + '%';
 
-/* ---- OpenRouter 价估算（等价 token 花费） ---- */
+/* ---- 模型价估算（等价 token 花费） ---- */
 // 后端按权威定价快照把每条请求的 token 折算成人民币；这里只负责展示，
 // 展示货币默认人民币，可切美元（按接口返回的 usd_cny 折算，无需重新请求）。
 let costCurrency = 'CNY';
@@ -9353,7 +9353,7 @@ function setCostCurrency(cur){
   if(typeof refreshAllCostViews === 'function') refreshAllCostViews();
 }
 // 悬停里说清这个数是怎么来的：哪条定价策略算的、三档单价多少、落在哪个条件
-// 档、这条价是怎么匹配到 OpenRouter 条目的、是不是补算。
+// 档、这条价是怎么匹配到 models.dev 条目的、是不是补算。
 //
 // 用自绘气泡而不是原生 title：单价要按列对齐才好读，而且原生 tooltip 由浏览器
 // 绘制，截图验收时根本截不到。内容全部来自 /usage/recent 每行自带的 cost_* 字
@@ -9437,10 +9437,10 @@ function costTipModel(r){
 // 纯文本版（多行），给无气泡的场合与单元测试用。
 function costTitle(r){
   const m = costTipModel(r);
-  const out = ['按 OpenRouter 公布的模型价折算的等价 token 花费'];
+  const out = ['按 models.dev 公布的模型价折算的等价 token 花费'];
   out.push.apply(out, m.lines);
   if(m.rates.length){
-    out.push('单价（USD / ' + costUnitLabel(r) + '，OpenRouter 原始价，未折算）');
+    out.push('单价（USD / ' + costUnitLabel(r) + '，models.dev 原始价，未折算）');
     m.rates.forEach(row => out.push('　' + row.k + '：' + row.v));
   }
   out.push.apply(out, m.notes);
@@ -9451,7 +9451,7 @@ function costTipHtml(r){
   if(!m.rates.length && !m.lines.length){
     return '<div class="ct-note">' + esc(m.notes.join('')) + '</div>';
   }
-  let html = '<div class="ct-h">按 OpenRouter 公布的模型价折算的等价 token 花费</div>';
+  let html = '<div class="ct-h">按 models.dev 公布的模型价折算的等价 token 花费</div>';
   m.lines.forEach(line => {
     html += '<div class="ct-line">' + esc(line) + '</div>';
   });
@@ -12465,7 +12465,7 @@ async function refreshInner(gen){
         + '<td data-label="缓存">' + (r.cache_hit_pct!=null ? r.cache_hit_pct+'%' : '—') + '</td>'
         + '<td data-label="总 token"><b>' + fmt(r.total_tokens) + '</b></td>'
         + '<td data-label="积分" style="color:var(--accent2)">' + (r.credit != null ? Number(r.credit).toFixed(2) : '—') + '</td>'
-        + '<td data-label="OpenRouter 价估算" class="cost-cell pricing-col" style="color:var(--warn)"'
+        + '<td data-label="模型价估算" class="cost-cell pricing-col" style="color:var(--warn)"'
         +   (costKey ? ' data-cost-key="' + esc(costKey) + '"' : '') + '>'
         +   fmtCost(r.cost_cny)
         +   (r.cost_backfilled ? '<span style="color:var(--dim)">*</span>' : '')
@@ -14453,7 +14453,7 @@ async function savePricingEnabled(btn){
   if(btn) btn.disabled = true;
   try {
     await postJSON('/settings/save', {pricing_enabled: value});
-    toast(value ? '已启用 OpenRouter 价估算' : '已关闭 OpenRouter 价估算', 'ok');
+    toast(value ? '已启用 模型价估算' : '已关闭 模型价估算', 'ok');
     loadSettings();
     if(value) loadPricingStatus();
   } catch(e) {
@@ -14517,13 +14517,13 @@ async function loadPricingStatus(){
 
 /* ---- unpriced models: what shows a dash, why, and a way to map it ---- */
 const PRICING_GAP_LABELS = {
-  or_missing: {text: 'OpenRouter 无对应', color: 'var(--warn)'},
+  or_missing: {text: 'models.dev 无对应', color: 'var(--warn)'},
   variant_unmatched: {text: '变体名未命中基准', color: 'var(--warn)'},
   alias: {text: '虚拟别名（非实体模型）', color: 'var(--dim)'},
 };
 
 function safeModelId(value){
-  // Model ids and OpenRouter ids are [A-Za-z0-9._/:-]; anything else is
+  // Model ids and models.dev ids are [A-Za-z0-9._/:-]; anything else is
   // dropped before it reaches an attribute or an inline handler argument.
   return String(value == null ? '' : value).replace(/[^A-Za-z0-9._/:\-]/g, '');
 }
@@ -14565,7 +14565,7 @@ function renderPricingGaps(st){
       + control + '</div>';
   }).join('');
   box.innerHTML = head
-    + '<details style="margin-top:4px"><summary style="cursor:pointer;font-size:12px">展开逐条查看 / 手填 OpenRouter id</summary>'
+    + '<details style="margin-top:4px"><summary style="cursor:pointer;font-size:12px">展开逐条查看 / 手填 models.dev id</summary>'
     + '<div style="margin-top:4px;max-height:320px;overflow:auto">' + rows + '</div>'
     + '<div style="font-size:11px;color:var(--dim);margin-top:6px">手填的映射存在数据目录的 pricing-overrides.json（不改源码），登记后立即触发一次取价；留空提交即删除该映射。候选只是字面相似度建议，不自动采用。</div>'
     + '</details>';
@@ -18891,7 +18891,7 @@ function renderPerfMatrix(usage, perf){
     if(!filtering){
       sumReq = usage.requests; sumErr = perf.errors; sumTok = usage.total_tokens;
       sumP = usage.prompt_tokens; sumC = usage.completion_tokens; sumR = usage.reasoning_tokens;
-      // OpenRouter 价估算的合计：未筛选时取出口级汇总（与上面的数字同源）。
+      // 模型价估算的合计：未筛选时取出口级汇总（与上面的数字同源）。
       sumCost = usage.cost_cny || 0;
       totTtft = perf.ttft_ms ? (ms(perf.ttft_ms.avg) + " (P50 " + ms(perf.ttft_ms.p50) + ")") : "-";
       totTps = perf.tokens_per_sec ? (perf.tokens_per_sec.avg.toFixed(1) + " tok/s") : "-";
@@ -18939,7 +18939,7 @@ function renderPerfMatrix(usage, perf){
       + '<td data-label="端到端耗时">' + totWall + '</td>'
       + '<td data-label="缓存命中">' + totCache + '</td>'
       + '<td data-label="用量占比">100%</td>'
-      + '<td data-label="OpenRouter 价估算" class="pricing-col" style="color:var(--warn)">' + (PRICING_ON ? fmtCost(sumCost) : '—') + '</td>'
+      + '<td data-label="模型价估算" class="pricing-col" style="color:var(--warn)">' + (PRICING_ON ? fmtCost(sumCost) : '—') + '</td>'
       + '</tr>';
 
     const rows = rowsData.map(m => {
@@ -19027,7 +19027,7 @@ function renderPerfMatrix(usage, perf){
         + '<td data-label="端到端耗时">' + m_wall + '</td>'
         + '<td data-label="缓存命中">' + m_cache + '</td>'
         + '<td style="min-width:90px" data-label="用量占比"><span class="bar-fill" style="width:' + Math.max(3, pctTok).toFixed(1) + '%"></span> <span style="font-size:11px;color:var(--dim)">' + pctTok.toFixed(1) + '%</span></td>'
-        + '<td data-label="OpenRouter 价估算" class="pricing-col" style="color:var(--warn)" title="OpenRouter 价估算：按该行（模型·区域·账号）的 token 消耗折算；按条件定价的模型（输入长度阈值或时段）按每条请求取档；单条请求实际用的策略、三档单价与匹配来源见「最近请求」里那条的悬停提示">'
+        + '<td data-label="模型价估算" class="pricing-col" style="color:var(--warn)" title="模型价估算：按该行（模型·区域·账号）的 token 消耗折算；按条件定价的模型（输入长度阈值）按每条请求取档；单条请求实际用的策略、三档单价与匹配来源见「最近请求」里那条的悬停提示">'
         +   ((m.cost_cny || 0) > 0 ? fmtCost(m.cost_cny) : '<span style="color:var(--dim)">—</span>')
         + '</td>'
         + '</tr>';
@@ -19576,8 +19576,8 @@ function renderAnalytics(data){
   if(elCostValue) elCostValue.innerHTML = PRICING_ON
     ? fmtCostBoth(currentSum.cost_cny != null ? currentSum.cost_cny : 0, 14) : '—';
   if(elCostDetail) elCostDetail.innerHTML = (PRICING_ON && analyticsRange !== 'all' && sumAll.cost_cny != null)
-    ? '总计（全部历史）' + fmtCostBoth(sumAll.cost_cny, 11) + '<br>按 OpenRouter 模型价折算'
-    : '按 OpenRouter 模型价折算的等价 token 花费';
+    ? '总计（全部历史）' + fmtCostBoth(sumAll.cost_cny, 11) + '<br>按 models.dev 模型价折算'
+    : '按 models.dev 模型价折算的等价 token 花费';
 
   // Table 1: 账号透视表
   const acctTbody = document.getElementById('analyticsAccountTbody');
@@ -19632,7 +19632,7 @@ function renderAnalytics(data){
           + '<td><b style="color:var(--accent)">' + fmtCompact(st.total_tokens || 0) + '</b></td>'
           + '<td><b style="color:var(--accent2)">' + (st.credit != null ? Number(st.credit).toFixed(2) : '0.00') + '</b></td>'
           + '<td style="text-align:left;max-width:440px">' + pills + '</td>'
-          + '<td class="pricing-col" style="color:var(--warn)" title="OpenRouter 价估算：按 OpenRouter 公布的模型价折算，覆盖该账号在所选区间内的请求；按条件定价的模型（输入长度阈值或时段）按每条请求取档；单条请求实际用的策略、三档单价与匹配来源见「最近请求」里那条的悬停提示">'
+          + '<td class="pricing-col" style="color:var(--warn)" title="模型价估算：按 models.dev 公布的模型价折算，覆盖该账号在所选区间内的请求；按条件定价的模型（输入长度阈值）按每条请求取档；单条请求实际用的策略、三档单价与匹配来源见「最近请求」里那条的悬停提示">'
           +   (st.cost_cny != null && st.cost_cny > 0 ? fmtCost(st.cost_cny) : '<span style="color:var(--dim)">—</span>')
           + '</td>'
           + '</tr>';

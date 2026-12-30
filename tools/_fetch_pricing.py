@@ -11,11 +11,11 @@
 进 pricing-history.jsonl（见 wb_pricing.PriceRefresher）；每条请求按它发生
 时生效的那一版计价。本脚本用于首次内置快照、以及离线生成/更新内置价。
 
-用法：
-    python _fetch_pricing.py            # 抓取并写入 pricing/pricing.json
-    python _fetch_pricing.py --dry-run  # 只打印，不写文件
-    python _fetch_pricing.py --embed    # 同时回写 wb_pricing.py 的内嵌副本
-    python _fetch_pricing.py --extra-ids-file ids.txt
+用法（在 hub-src 目录下）：
+    python tools/_fetch_pricing.py            # 抓取并写入 pricing/pricing.json
+    python tools/_fetch_pricing.py --dry-run  # 只打印，不写文件
+    python tools/_fetch_pricing.py --embed    # 同时回写 wb_pricing.py 的内嵌副本
+    python tools/_fetch_pricing.py --extra-ids-file ids.txt
                                         # 额外覆盖文件里的模型（每行一个），
                                         # 网关运行时用 live 目录做同样的事
 
@@ -27,13 +27,13 @@ import json
 import os
 import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
 
 import wb_pricing
 
-OUT = os.path.join(HERE, "pricing", "pricing.json")
-EMBED_TARGET = os.path.join(HERE, "wb_pricing.py")
+OUT = os.path.join(ROOT, "pricing", "pricing.json")
+EMBED_TARGET = os.path.join(ROOT, "wb_pricing.py")
 
 
 def extra_ids_from_file(path):
@@ -91,16 +91,22 @@ def main():
             raise SystemExit("--extra-ids-file needs a readable path: %s" % exc)
     previous = None
     try:
-        or_models = wb_pricing.fetch_openrouter()
+        rate = wb_pricing.fetch_usd_cny()
     except Exception as exc:
-        print("warn: openrouter fetch failed (%s); reusing previous prices" % exc,
+        print("warn: exchange-rate fetch failed (%s); using fallback rate" % exc,
+              file=sys.stderr)
+        rate = wb_pricing.usd_cny()
+    try:
+        or_models = wb_pricing.fetch_modelsdev()
+    except Exception as exc:
+        print("warn: models.dev fetch failed (%s); reusing previous prices" % exc,
               file=sys.stderr)
         or_models = None
         previous = load_existing_models()
         if not previous:
-            raise SystemExit("openrouter fetch failed and no previous snapshot")
+            raise SystemExit("models.dev fetch failed and no previous snapshot")
     doc, unpriced, overridden = wb_pricing.build_snapshot(
-        or_models, previous, extra_ids=extra_ids)
+        or_models, previous, extra_ids=extra_ids, usd_cny=rate)
     text = json.dumps(doc, ensure_ascii=False, indent=2)
     if dry:
         print(text)

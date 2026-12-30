@@ -5927,7 +5927,7 @@ def recent_usage(limit=100, realm=None, page=1):
         total_pages = max(1, (total + limit - 1) // limit) if total > 0 else 1
         page = min(page, total_pages)
         page_rows = _recent_backward_page(realm, page, limit)
-    # Equivalent-token cost per row at OpenRouter list prices, computed here
+    # Equivalent-token cost per row at models.dev list prices, computed here
     # so every consumer of /usage/recent gets the same number. Each row is
     # priced against the version that was in force when it happened, and says
     # where that price came from. cost_cny stays None for models the version
@@ -22553,13 +22553,13 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(200, {"ok": True})
 
     def _route_pricing_mapping(self, payload):
-        """面板手填一条「hub 模型 → OpenRouter id」映射。
+        """面板手填一条「hub 模型 → models.dev 条目」映射。
 
         写进 usage/pricing-overrides.json（运行期覆盖，不改源码里的
         OVERRIDES，也不随镜像升级丢失），随后立刻触发一次取价，让这条映射
-        在几秒内生效。or_id 为空表示删除该映射。写入只认形状像 OpenRouter
-        id 的值，并在快照里有该条目时予以确认（没有也接受，但要如实说明，
-        因为上游随时可能刚上架而本地清单还没刷新）。
+        在几秒内生效。or_id 为空表示删除该映射。写入只认形状像目录条目标识
+        （provider/model）的值，并在快照里有该条目时予以确认（没有也接受，
+        但要如实说明，因为上游随时可能刚上架而本地清单还没刷新）。
         """
         if PRICING is None:
             return self._json(200, {"ok": False, "msg": "价格刷新未运行"})

@@ -1,4 +1,4 @@
-/* 「OpenRouter 价估算」列的悬停提示必须把一条请求的价说圆。
+/* 「模型价估算」列的悬停提示必须把一条请求的价说圆。
  *
  * 这一列显示的只是一个数，用户真正要问的是「这个数怎么来的」：按哪条策略、
  * 三档单价各多少、按什么汇率折算、这条价是直接同名命中、人工映射还是剥后缀
@@ -130,7 +130,7 @@ const direct = {
     cost_unit: null, cost_currency: null, cost_usd_cny: null, cost_or_id: null,
     cost_via: null});
   const text = api.costTitle(r);
-  assert.equal(text, '按 OpenRouter 公布的模型价折算的等价 token 花费\n该模型暂无定价数据',
+  assert.equal(text, '按 models.dev 公布的模型价折算的等价 token 花费\n该模型暂无定价数据',
                '未定价只该有一句说明: ' + text);
   assert.ok(api.costTipHtml(r).includes('该模型暂无定价数据'), '气泡也要说这句');
   assert.ok(!api.costTipHtml(r).includes('0.00'), '未定价不得显示 0');
@@ -157,7 +157,7 @@ const direct = {
 
 // 10. 源码级：最近请求那一列挂的是 data-cost-key（自绘气泡），不是原生 title。
 {
-  const cell = html.match(/<td data-label="OpenRouter 价估算"[^>]*>/g) || [];
+  const cell = html.match(/<td data-label="模型价估算"[^>]*>/g) || [];
   const recent = cell.find(tag => tag.includes('data-cost-key'));
   assert.ok(recent, '最近请求的价估算列要有 data-cost-key: ' + cell.join(' | '));
   assert.ok(!recent.includes('title='), '自绘气泡不应再挂原生 title: ' + recent);
