@@ -2296,13 +2296,14 @@ class Account(object):
                 credits["used_percent"] = "%.1f%%" % (min(used, size) / size * 100.0)
 
     def _live_expiring_packages(self):
-        """Yield (days_left, remain) for packages that will really lapse.
+        """Yield (days_left, remain, package) for packages that will really lapse.
 
-        Shared by soonest_expiring_days() and expiring_credits() so the panel's
-        expiring total counts exactly the packages the dispatch preference
-        acts on. `no_expiry` is the general rule; the package_code check is a
-        belt-and-braces guard for credit blobs written before the flag existed,
-        which are still on disk until the next refresh.
+        Shared by soonest_expiring_days(), expiring_credits(),
+        expiring_packages() and soonest_expiring_package() so the panel's
+        expiring total and its per-package breakdown count exactly the packages
+        the dispatch preference acts on. `no_expiry` is the general rule; the
+        package_code check is a belt-and-braces guard for credit blobs written
+        before the flag existed, which are still on disk until the next refresh.
         """
         credits = self.credits
         if not isinstance(credits, dict):
@@ -2322,7 +2323,18 @@ class Account(object):
                 continue
             if not isinstance(remain, (int, float)) or remain <= 0:
                 continue
-            yield days, remain
+            yield days, remain, package
+
+    @staticmethod
+    def _expiring_entry(days, remain, package):
+        """The panel-facing shape of one live expiring package."""
+        expire_time = package.get("expire_time") or package.get("cycle_end_time") or ""
+        return {
+            "days_left": float(days),
+            "remain": round(float(remain), 2),
+            "expire_time": str(expire_time),
+            "name": str(package.get("name") or ""),
+        }
 
     def soonest_expiring_days(self):
         """Days until the earliest credit package that still has credits left.
@@ -2339,7 +2351,7 @@ class Account(object):
         over but its credits keep working.
         """
         soonest = None
-        for days, _remain in self._live_expiring_packages():
+        for days, _remain, _package in self._live_expiring_packages():
             if soonest is None or days < soonest:
                 soonest = float(days)
         return soonest
@@ -2361,10 +2373,45 @@ class Account(object):
         if window <= 0:
             return 0.0
         total = 0.0
-        for days, remain in self._live_expiring_packages():
+        for days, remain, _package in self._live_expiring_packages():
             if days <= window:
                 total += float(remain)
         return round(total, 2)
+
+    def expiring_packages(self, window_days=None):
+        """The packages counted by expiring_credits(), soonest first.
+
+        Each entry carries the expiry timestamp, remaining credits and package
+        name so the panel's hover card can say exactly what lapses when. A
+        window of 0 (preference off) returns an empty list, matching
+        expiring_credits().
+        """
+        if window_days is None:
+            window_days = self.expiring_window_days
+        try:
+            window = float(window_days or 0)
+        except (TypeError, ValueError):
+            window = 0.0
+        if window <= 0:
+            return []
+        items = [self._expiring_entry(days, remain, package)
+                 for days, remain, package in self._live_expiring_packages()
+                 if days <= window]
+        items.sort(key=lambda item: (item["days_left"], -item["remain"]))
+        return items
+
+    def soonest_expiring_package(self):
+        """The nearest live expiring package, regardless of the window.
+
+        Same filter as soonest_expiring_days(); None when nothing can be said.
+        The panel's card corner uses it for the "nearest expiry" countdown even
+        when the expiring-credits preference (window 0) is off.
+        """
+        soonest = None
+        for days, remain, package in self._live_expiring_packages():
+            if soonest is None or days < soonest["days_left"]:
+                soonest = self._expiring_entry(days, remain, package)
+        return soonest
 
     def in_expiring_window(self):
         """True when this account should jump the dispatch queue.
@@ -5627,6 +5674,11 @@ class AccountPool(object):
             # apply_expiring_window() 按全局默认 / 分版本覆盖解析到账号上。
             row["expiringCredits"] = account.expiring_credits()
             row["expiringWindowDays"] = int(account.expiring_window_days or 0)
+            # 看板「临期积分」悬浮窗的明细（窗口内每个将作废的积分包，按到期
+            # 时间升序）与卡片右下角的最近到期包（不受窗口限制，窗口关闭时
+            # 仍显示）。与 expiringCredits 共用同一套过滤规则。
+            row["expiringPackages"] = account.expiring_packages()
+            row["soonestExpiring"] = account.soonest_expiring_package()
             rows.append(row)
         return rows
 

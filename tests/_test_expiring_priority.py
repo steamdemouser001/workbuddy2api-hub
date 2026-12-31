@@ -267,6 +267,60 @@ class ExpiringCreditsTests(unittest.TestCase):
         rows = {row["uid"]: row for row in pool.list_public()}
         self.assertEqual(rows["intl-1"]["expiringCredits"], 0.0)
         self.assertEqual(rows["intl-1"]["expiringWindowDays"], 0)
+        self.assertEqual(rows["intl-1"]["expiringPackages"], [])
+        # 最近到期包不受窗口限制：窗口关了，卡片右下角仍能显示倒计时。
+        self.assertEqual(rows["intl-1"]["soonestExpiring"]["days_left"], 5.0)
+
+    def test_expiring_packages_lists_window_packages_soonest_first(self):
+        blob = credits(5, 2, 9)
+        blob["packages"][0]["expire_time"] = "2027-01-05 12:00:00"
+        blob["packages"][1]["expire_time"] = "2027-01-02 08:30:00"
+        blob["packages"][1]["remain"] = 40
+        blob["packages"][2]["expire_time"] = "2027-01-09 12:00:00"
+        account = make_account("e5", credits=blob)
+        account.expiring_window_days = 7
+        packages = account.expiring_packages()
+        self.assertEqual([p["days_left"] for p in packages], [2.0, 5.0])
+        self.assertEqual(packages[0]["remain"], 40.0)
+        self.assertEqual(packages[0]["expire_time"], "2027-01-02 08:30:00")
+        self.assertEqual(packages[0]["name"], "pkg1")
+        self.assertEqual(packages[1]["name"], "pkg0")
+        self.assertEqual(account.expiring_packages(0), [])
+
+    def test_expiring_packages_fall_back_to_cycle_end_time(self):
+        blob = credits(3)
+        blob["packages"][0]["cycle_end_time"] = "2027-01-03 00:00:00"
+        account = make_account("e6", credits=blob)
+        account.expiring_window_days = 7
+        self.assertEqual(account.expiring_packages()[0]["expire_time"], "2027-01-03 00:00:00")
+
+    def test_soonest_expiring_package_ignores_window(self):
+        blob = credits(12, 3)
+        blob["packages"][1]["remain"] = 60
+        account = make_account("e7", credits=blob)
+        account.expiring_window_days = 7
+        nearest = account.soonest_expiring_package()
+        self.assertEqual(nearest["days_left"], 3.0)
+        self.assertEqual(nearest["remain"], 60.0)
+        self.assertEqual(nearest["name"], "pkg1")
+        self.assertEqual(account.expiring_packages(0), [])
+        self.assertEqual(account.soonest_expiring_package()["days_left"], 3.0)
+        self.assertIsNone(make_account("e8").soonest_expiring_package())
+
+    def test_list_public_exposes_breakdown_and_nearest(self):
+        directory = tempfile.mkdtemp(prefix="expiry-card-")
+        pool = wb_accounts.AccountPool(directory, log=lambda _m: None)
+        intl = make_account("intl-1", realm="intl", credits=credits(5, 2))
+        intl.credits["packages"][0]["expire_time"] = "2027-01-05 00:00:00"
+        intl.credits["packages"][1]["expire_time"] = "2027-01-02 00:00:00"
+        pool.accounts = [intl, make_account("cn-1", realm="cn", credits=credits(5))]
+        pool.apply_expiring_window({"global": 7, "intl": 7, "cn": 3})
+        rows = {row["uid"]: row for row in pool.list_public()}
+        self.assertEqual([p["days_left"] for p in rows["intl-1"]["expiringPackages"]], [2.0, 5.0])
+        self.assertEqual(rows["intl-1"]["soonestExpiring"]["days_left"], 2.0)
+        self.assertEqual(rows["intl-1"]["soonestExpiring"]["expire_time"], "2027-01-02 00:00:00")
+        self.assertEqual(rows["cn-1"]["expiringPackages"], [])
+        self.assertEqual(rows["cn-1"]["soonestExpiring"]["days_left"], 5.0)
 
 
 class PickPrefersExpiringTests(unittest.TestCase):

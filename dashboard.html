@@ -2110,6 +2110,14 @@ tbody tr:hover{background:var(--panel2)}
     '临期积分': 'Expiring credits',
     '临期积分：全部账号（含停用）在临期窗口内到期且有剩余的积分包之和': 'Expiring credits: the sum of remaining credits in packages lapsing within the expiry window (all accounts, disabled included)',
     '临期积分：临期窗口未开启（设置→临期积分优先）': 'Expiring credits: the expiry window is off (Settings → Expiring credits first)',
+    '临期积分：{sum}（{win} 天内到期，全部账号含停用）': 'Expiring credits: {sum} ({win}-day window, all accounts including disabled)',
+    '临期积分：{sum}（全部账号含停用）': 'Expiring credits: {sum} (all accounts including disabled)',
+    '临期积分：暂无积分数据': 'Expiring credits: no credit data yet',
+    '窗口内没有将作废的积分包': 'No packages lapse inside the window',
+    '{when} 到期 · {remain} 积分 · {who}': '{when} expires · {remain} credits · {who}',
+    '{when} 天后到期 · {remain} 积分 · {who}': 'in {when} days · {remain} credits · {who}',
+    '最近 {when} 天后 · {remain} 积分过期': 'Nearest: {when} days · {remain} credits expiring',
+    '无临期积分': 'No expiring credits',
     '为每个 Key 绑定专属出口。客户端使用该 Key 请求将固定走对应区域，实现双出口并发。': 'Bind a dedicated exit to each key. Requests made with that key always take the matching region, so both exits run concurrently.',
     '人工映射表 OVERRIDES': 'Manual mapping table OVERRIDES',
     '今日': 'Today',
@@ -4314,6 +4322,14 @@ tbody tr:hover{background:var(--panel2)}
     "临期积分": "臨期積分",
     "临期积分：全部账号（含停用）在临期窗口内到期且有剩余的积分包之和": "臨期積分：全部帳號（含停用）在臨期視窗內到期且有剩餘的積分包之和",
     "临期积分：临期窗口未开启（设置→临期积分优先）": "臨期積分：臨期視窗未開啟（設定→臨期積分優先）",
+    "临期积分：{sum}（{win} 天内到期，全部账号含停用）": "臨期積分：{sum}（{win} 天內到期，全部帳號含停用）",
+    "临期积分：{sum}（全部账号含停用）": "臨期積分：{sum}（全部帳號含停用）",
+    "临期积分：暂无积分数据": "臨期積分：暫無積分資料",
+    "窗口内没有将作废的积分包": "視窗內沒有將作廢的積分包",
+    "{when} 到期 · {remain} 积分 · {who}": "{when} 到期 · {remain} 積分 · {who}",
+    "{when} 天后到期 · {remain} 积分 · {who}": "{when} 天後到期 · {remain} 積分 · {who}",
+    "最近 {when} 天后 · {remain} 积分过期": "最近 {when} 天後 · {remain} 積分過期",
+    "无临期积分": "無臨期積分",
     "包含手动停用的账号": "包含手動停用的帳號",
     "轮换设置已保存": "輪換設定已儲存",
     "已立即轮换": "已立即輪換",
@@ -4804,7 +4820,8 @@ tbody tr:hover{background:var(--panel2)}
     [/失败 ([\d,]+) 次/, function(m, n){ return n + ' failed'; }],
     [/\(自定义：(\d+) 条\)/, function(m, n){ return '(custom: ' + n + ' messages)'; }],
     [/\(默认：(\d+) 条\)/, function(m, n){ return '(default: ' + n + ' messages)'; }],
-    [/已保存：长对话粘滞上限 (\d+) 条/, function(m, n){ return 'Saved: long-conversation sticky cap ' + n + ' messages'; }]
+    [/已保存：长对话粘滞上限 (\d+) 条/, function(m, n){ return 'Saved: long-conversation sticky cap ' + n + ' messages'; }],
+    [/^最近 ([\d,.]+) 天后 · ([\d,.]+) 积分过期$/, function(m, when, credits){ return 'Nearest: ' + when + ' days · ' + credits + ' credits expiring'; }]
   ];
   var KEYS = Object.keys(DICT);
   KEYS.sort(function(a, b){ return b.length - a.length; });
@@ -5316,9 +5333,12 @@ body :is(section,.gw-summary,.realm-card,.main-page.page-nav-on>.page-sidebar){b
       <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:8px;flex-wrap:wrap">
         <div class="credit-summary" style="display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;min-width:0">
           <span id="tabIntlAvailCred" style="font-size:22px;font-weight:700;color:var(--accent2);letter-spacing:-.5px" title="可用积分：只算启用且未触发保留/限额护栏的账号之和，与「N/M 账号」同一口径">0</span>
-          <span style="font-size:12px;color:var(--dim)">/ <span id="tabIntlCredits" style="color:var(--fg);font-weight:600" title="总积分：全部账号（含停用）之和">0</span> 总积分 · 临期积分 <span id="tabIntlExpiring" style="color:var(--fg);font-weight:600" title="临期积分：全部账号（含停用）在临期窗口内到期且有剩余的积分包之和">0</span> · <span id="tabIntlAccts" style="color:var(--fg);font-weight:600">0/0 账号</span></span>
+          <span style="font-size:12px;color:var(--dim)">/ <span id="tabIntlCredits" style="color:var(--fg);font-weight:600" title="总积分：全部账号（含停用）之和">0</span> 总积分 · 临期积分 <span id="tabIntlExpiring" style="color:var(--fg);font-weight:600;cursor:help" data-tip="临期积分：全部账号（含停用）在临期窗口内到期且有剩余的积分包之和">0</span> · <span id="tabIntlAccts" style="color:var(--fg);font-weight:600">0/0 账号</span></span>
         </div>
-        <span id="tabIntlKeyBadge" class="badge s mini" style="font-weight:600">0 个 Key</span>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;margin-left:auto;text-align:right">
+          <span id="tabIntlKeyBadge" class="badge s mini" style="font-weight:600">0 个 Key</span>
+          <span id="tabIntlNearestExpiry" style="font-size:11px;color:var(--dim);white-space:nowrap"></span>
+        </div>
       </div>
     </div>
 
@@ -5333,9 +5353,12 @@ body :is(section,.gw-summary,.realm-card,.main-page.page-nav-on>.page-sidebar){b
       <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:8px;flex-wrap:wrap">
         <div class="credit-summary" style="display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;min-width:0">
           <span id="tabCnAvailCred" style="font-size:22px;font-weight:700;color:var(--accent2);letter-spacing:-.5px" title="可用积分：只算启用且未触发保留/限额护栏的账号之和，与「N/M 账号」同一口径">0</span>
-          <span style="font-size:12px;color:var(--dim)">/ <span id="tabCnCredits" style="color:var(--fg);font-weight:600" title="总积分：全部账号（含停用）之和">0</span> 总积分 · 临期积分 <span id="tabCnExpiring" style="color:var(--fg);font-weight:600" title="临期积分：全部账号（含停用）在临期窗口内到期且有剩余的积分包之和">0</span> · <span id="tabCnAccts" style="color:var(--fg);font-weight:600">0/0 账号</span></span>
+          <span style="font-size:12px;color:var(--dim)">/ <span id="tabCnCredits" style="color:var(--fg);font-weight:600" title="总积分：全部账号（含停用）之和">0</span> 总积分 · 临期积分 <span id="tabCnExpiring" style="color:var(--fg);font-weight:600;cursor:help" data-tip="临期积分：全部账号（含停用）在临期窗口内到期且有剩余的积分包之和">0</span> · <span id="tabCnAccts" style="color:var(--fg);font-weight:600">0/0 账号</span></span>
         </div>
-        <span id="tabCnKeyBadge" class="badge warn mini" style="font-weight:600">0 个 Key</span>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;margin-left:auto;text-align:right">
+          <span id="tabCnKeyBadge" class="badge warn mini" style="font-weight:600">0 个 Key</span>
+          <span id="tabCnNearestExpiry" style="font-size:11px;color:var(--dim);white-space:nowrap"></span>
+        </div>
       </div>
     </div>
 
@@ -8017,8 +8040,13 @@ function updateUI(){
   // 临期积分：各账号最近一次积分快照里，当前生效临期窗口（expiring_window_days，
   // 全局默认或分版本覆盖）内会真正作废的剩余积分之和；与总积分同口径（全部
   // 账号含停用）。窗口为 0（临期积分优先关闭）时不猜数，显示 —。
-  const sumExpiring = list => {
+  // 悬浮窗明细（expiringPackages：窗口内每个将作废的积分包）与卡片右下角的
+  // 最近到期（soonestExpiring：不受窗口限制）都由后端按同一套过滤规则给出。
+  const collectExpiring = list => {
     let sum = 0, has = false, windowDays = null;
+    const items = [];
+    let nearest = null;
+    const nicknameOf = a => a.nickname || (a.uid ? String(a.uid).slice(0, 8) : "?");
     list.forEach(a => {
       if(typeof a.expiringCredits === 'number' && isFinite(a.expiringCredits)){
         sum += a.expiringCredits; has = true;
@@ -8026,8 +8054,68 @@ function updateUI(){
       if(windowDays === null && a.expiringWindowDays !== undefined && a.expiringWindowDays !== null){
         windowDays = Number(a.expiringWindowDays);
       }
+      (Array.isArray(a.expiringPackages) ? a.expiringPackages : []).forEach(p => {
+        if(!p || typeof p.remain !== 'number' || !isFinite(p.remain)) return;
+        items.push({
+          daysLeft: Number(p.days_left) || 0,
+          remain: p.remain,
+          expireTime: String(p.expire_time || ''),
+          nickname: nicknameOf(a),
+        });
+      });
+      const se = a.soonestExpiring;
+      if(se && typeof se.days_left === 'number' && isFinite(se.days_left) && Number(se.days_left) >= 0 && se.remain != null){
+        if(!nearest || Number(se.days_left) < nearest.daysLeft){
+          nearest = {
+            daysLeft: Number(se.days_left),
+            remain: Number(se.remain) || 0,
+            expireTime: String(se.expire_time || ''),
+            nickname: nicknameOf(a),
+          };
+        }
+      }
     });
-    return {sum: sum, has: has, windowDays: windowDays};
+    items.sort((x, y) => x.daysLeft - y.daysLeft || y.remain - x.remain);
+    return {sum: sum, has: has, windowDays: windowDays, items: items, nearest: nearest};
+  };
+  const expireText = s => {
+    const t = String(s || '').replace('T', ' ');
+    return t.length >= 16 ? t.slice(0, 16) : t;
+  };
+  const expiringTpl = (tpl, params, lang) => {
+    let out = tpl;
+    try {
+      const api = window.WB_I18N;
+      if(api && lang === 'en' && api.translate) out = api.translate(tpl);
+      else if(api && lang === 'zh-Hant' && api.translateHant) out = api.translateHant(tpl);
+    } catch(e){}
+    Object.keys(params || {}).forEach(k => {
+      out = out.split('{' + k + '}').join(String(params[k]));
+    });
+    return out;
+  };
+  const expiringTipFor = (stats, hasCred, lang) => {
+    const T = (tpl, params) => expiringTpl(tpl, params, lang);
+    const windowOff = stats.windowDays !== null && !(stats.windowDays > 0);
+    if(windowOff) return T("临期积分：临期窗口未开启（设置→临期积分优先）");
+    if(!hasCred || !stats.has) return T("临期积分：暂无积分数据");
+    const win = stats.windowDays !== null ? stats.windowDays : "";
+    const head = win !== ""
+      ? T("临期积分：{sum}（{win} 天内到期，全部账号含停用）", {sum: fmt(stats.sum), win: win})
+      : T("临期积分：{sum}（全部账号含停用）", {sum: fmt(stats.sum)});
+    if(!stats.items.length){
+      return stats.sum > 0 ? head : head + "\n" + T("窗口内没有将作废的积分包");
+    }
+    const lines = stats.items.map(it => {
+      const when = expireText(it.expireTime);
+      if(when){
+        return T("{when} 到期 · {remain} 积分 · {who}",
+                 {when: when, remain: fmt(it.remain), who: it.nickname});
+      }
+      return T("{when} 天后到期 · {remain} 积分 · {who}",
+               {when: it.daysLeft.toFixed(1), remain: fmt(it.remain), who: it.nickname});
+    });
+    return head + "\n" + lines.join("\n");
   };
   const renderExpiring = (el, stats, hasCred) => {
     if(!el) return;
@@ -8039,12 +8127,32 @@ function updateUI(){
       el.textContent = fmt(stats.sum);
       el.style.color = stats.sum > 0 ? "var(--warn)" : "var(--fg)";
     }
-    el.title = windowOff
-      ? "临期积分：临期窗口未开启（设置→临期积分优先）"
-      : "临期积分：全部账号（含停用）在临期窗口内到期且有剩余的积分包之和";
+    el.setAttribute("data-tip", expiringTipFor(stats, hasCred, 'zh'));
+    el.setAttribute("data-tip-en", expiringTipFor(stats, hasCred, 'en'));
+    el.setAttribute("data-tip-hant", expiringTipFor(stats, hasCred, 'zh-Hant'));
   };
-  renderExpiring(document.getElementById("tabIntlExpiring"), sumExpiring(intlAccts), hasIntlCred);
-  renderExpiring(document.getElementById("tabCnExpiring"), sumExpiring(cnAccts), hasCnCred);
+  const nearestDaysText = d => {
+    const n = Number(d);
+    if(!isFinite(n) || n < 0) return "";
+    return (n >= 10 ? Math.round(n) : n.toFixed(1)) + " 天后";
+  };
+  const renderNearestExpiry = (el, stats) => {
+    if(!el) return;
+    const n = stats.nearest;
+    if(!n){
+      el.textContent = "无临期积分";
+      el.style.color = "var(--dim)";
+      return;
+    }
+    el.textContent = "最近 " + nearestDaysText(n.daysLeft) + " · " + fmt(n.remain) + " 积分过期";
+    el.style.color = n.daysLeft <= 3 ? "var(--bad)" : "var(--dim)";
+  };
+  const intlStats = collectExpiring(intlAccts);
+  const cnStats = collectExpiring(cnAccts);
+  renderExpiring(document.getElementById("tabIntlExpiring"), intlStats, hasIntlCred);
+  renderExpiring(document.getElementById("tabCnExpiring"), cnStats, hasCnCred);
+  renderNearestExpiry(document.getElementById("tabIntlNearestExpiry"), intlStats);
+  renderNearestExpiry(document.getElementById("tabCnNearestExpiry"), cnStats);
 };
 
 // 切换视图的唯一入口：改完 VIEW_REALM 立刻用**已经加载好的**全量 window.ACCOUNTS
@@ -10429,6 +10537,9 @@ function ensureHoverTip(){
   if(_hoverTip) return _hoverTip;
   const el = document.createElement('div');
   el.id = 'hoverTip';
+  // 内容由 data-tip / data-tip-en / data-tip-hant 按当前语言选好，不再让
+  // i18n 的整树翻译二次改写（否则切换语言时旧提示会被逐词拼成半英文）。
+  el.setAttribute('data-no-i18n', '1');
   el.style.cssText = 'position:fixed;z-index:9999;display:none;max-width:560px;'
     + 'padding:8px 10px;border-radius:8px;background:var(--panel);border:1px solid var(--line);'
     + 'box-shadow:var(--shadow-sm);font-size:12px;line-height:1.55;color:var(--fg);'
@@ -10438,7 +10549,16 @@ function ensureHoverTip(){
   document.addEventListener('mouseover', e => {
     const host = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
     if(!host) return;
-    el.textContent = host.getAttribute('data-tip');
+    let tip = host.getAttribute('data-tip');
+    try {
+      // 多语言提示：data-tip-en / data-tip-hant 存在时按当前语言取，
+      // 保留换行（不像 title 属性那样会被 i18n 的空白折叠压成一行）。
+      const lang = (window.WB_I18N && window.WB_I18N.current) ? window.WB_I18N.current() : 'zh';
+      const alt = lang === 'en' ? host.getAttribute('data-tip-en')
+                : lang === 'zh-Hant' ? host.getAttribute('data-tip-hant') : null;
+      if(alt != null) tip = alt;
+    } catch(e2){}
+    el.textContent = tip || '';
     el.style.display = 'block';
     moveHoverTip(e);
   });
