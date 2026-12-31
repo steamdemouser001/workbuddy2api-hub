@@ -8042,6 +8042,10 @@ function updateUI(){
   // 账号含停用）。窗口为 0（临期积分优先关闭）时不猜数，显示 —。
   // 悬浮窗明细（expiringPackages：窗口内每个将作废的积分包）与卡片右下角的
   // 最近到期（soonestExpiring：不受窗口限制）都由后端按同一套过滤规则给出。
+  const expireText = s => {
+    const t = String(s || '').replace('T', ' ');
+    return t.length >= 16 ? t.slice(0, 16) : t;
+  };
   const collectExpiring = list => {
     let sum = 0, has = false, windowDays = null;
     const items = [];
@@ -8059,7 +8063,7 @@ function updateUI(){
         items.push({
           daysLeft: Number(p.days_left) || 0,
           remain: p.remain,
-          expireTime: String(p.expire_time || ''),
+          expireTime: expireText(p.expire_time),
           nickname: nicknameOf(a),
         });
       });
@@ -8075,12 +8079,23 @@ function updateUI(){
         }
       }
     });
-    items.sort((x, y) => x.daysLeft - y.daysLeft || y.remain - x.remain);
-    return {sum: sum, has: has, windowDays: windowDays, items: items, nearest: nearest};
-  };
-  const expireText = s => {
-    const t = String(s || '').replace('T', ' ');
-    return t.length >= 16 ? t.slice(0, 16) : t;
+    // 相同到期时间聚合为一行：积分合计、账号昵称去重（同一时刻的多包/多号）。
+    const groups = [];
+    const byKey = {};
+    items.forEach(it => {
+      const key = it.expireTime || ('days:' + it.daysLeft.toFixed(1));
+      let g = byKey[key];
+      if(!g){
+        g = byKey[key] = {daysLeft: it.daysLeft, remain: 0, expireTime: it.expireTime, nicknames: []};
+        groups.push(g);
+      }
+      g.daysLeft = Math.min(g.daysLeft, it.daysLeft);
+      g.remain += it.remain;
+      if(g.nicknames.indexOf(it.nickname) < 0) g.nicknames.push(it.nickname);
+    });
+    groups.forEach(g => { g.remain = Math.round(g.remain * 100) / 100; });
+    groups.sort((x, y) => x.daysLeft - y.daysLeft || y.remain - x.remain);
+    return {sum: sum, has: has, windowDays: windowDays, items: groups, nearest: nearest};
   };
   const expiringTpl = (tpl, params, lang) => {
     let out = tpl;
@@ -8108,12 +8123,13 @@ function updateUI(){
     }
     const lines = stats.items.map(it => {
       const when = expireText(it.expireTime);
+      const who = (it.nicknames || []).join(lang === 'en' ? ', ' : '、');
       if(when){
         return T("{when} 到期 · {remain} 积分 · {who}",
-                 {when: when, remain: fmt(it.remain), who: it.nickname});
+                 {when: when, remain: fmt(it.remain), who: who});
       }
       return T("{when} 天后到期 · {remain} 积分 · {who}",
-               {when: it.daysLeft.toFixed(1), remain: fmt(it.remain), who: it.nickname});
+               {when: it.daysLeft.toFixed(1), remain: fmt(it.remain), who: who});
     });
     return head + "\n" + lines.join("\n");
   };

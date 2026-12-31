@@ -195,6 +195,33 @@ assert.strictEqual(text('tabIntlNearestExpiry'), '最近 20 天后 · 25 积分�
                    '最近到期不受临期窗口限制');
 assert.strictEqual(text('tabCnNearestExpiry'), '无临期积分');
 
+// 相同到期时间聚合：同一账号多包 + 不同账号同一时刻合并为一行，积分合计、昵称去重。
+window.ACCOUNTS = [
+  {uid: 'i1', nickname: '甲', realm: 'intl', enabled: true, credits: {remain: 100},
+   expiringCredits: 117.78, expiringWindowDays: 7,
+   expiringPackages: [
+     {days_left: 0.2, remain: 75, expire_time: '2026-12-31 23:59:59', name: 'a'},
+     {days_left: 0.2, remain: 25, expire_time: '2026-12-31 23:59:59', name: 'b'},
+     {days_left: 0.2, remain: 17.78, expire_time: '2026-12-31 23:59:59', name: 'c'},
+   ],
+   soonestExpiring: {days_left: 0.2, remain: 75, expire_time: '2026-12-31 23:59:59', name: 'a'}},
+  {uid: 'i2', nickname: '乙', realm: 'intl', enabled: true, credits: {remain: 50},
+   expiringCredits: 16.31, expiringWindowDays: 7,
+   expiringPackages: [
+     {days_left: 0.2, remain: 16.31, expire_time: '2026-12-31 23:59:59', name: 'd'},
+   ],
+   soonestExpiring: {days_left: 0.2, remain: 16.31, expire_time: '2026-12-31 23:59:59', name: 'd'}},
+];
+api.updateUI();
+const agg = tip('tabIntlExpiring');
+assert.ok(agg.includes('\n2026-12-31 23:59 到期 · 134.09 积分 · 甲、乙'),
+          '相同到期时间应聚合为一行（积分合计、昵称去重），实得: ' + JSON.stringify(agg));
+assert.strictEqual(agg.split('\n').length, 2, '同时间多包多号只留一行（首行 + 1 行明细）');
+const aggEn = tip('tabIntlExpiring', 'data-tip-en');
+assert.ok(aggEn.includes('\n2026-12-31 23:59 expires · 134.09 credits · 甲, 乙'),
+          '英文聚合行昵称用逗号分隔，实得: ' + JSON.stringify(aggEn));
+assert.ok(!agg.includes('75 积分') && !agg.includes('25 积分'), '同时间的原始包不应重复列出');
+
 // 没有到期时间戳的包：用「N 天后到期」兜底。
 window.ACCOUNTS = [
   {uid: 'i1', nickname: '国际甲', realm: 'intl', enabled: true, credits: {remain: 100},
